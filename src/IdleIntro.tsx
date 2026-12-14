@@ -3,8 +3,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** How long the iPad may sit untouched before the brand film plays. */
 export const IDLE_ON_LOGIN_MS = 5_000;
-/** Signed in, mid-order: wait longer so a pause to talk never interrupts. Nothing is lost or signed out. */
-export const IDLE_SIGNED_IN_MS = 90_000;
+/** Signed in: the same 5 seconds. Nothing is lost or signed out; one touch returns to the same place. */
+export const IDLE_SIGNED_IN_MS = 5_000;
+
+/** Never cover a text field someone is typing in (the iPad keyboard is up). */
+const typing = () => {
+  const el = document.activeElement as HTMLElement | null;
+  return !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['button', 'checkbox', 'radio', 'file', 'submit'].includes((el as HTMLInputElement).type)) || el.isContentEditable);
+};
 
 const ACTIVITY = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll', 'input'] as const;
 
@@ -14,7 +20,7 @@ export function useIdle(ms: number, enabled: boolean) {
   const timer = useRef<number>();
   useEffect(() => {
     if (!enabled) { window.clearTimeout(timer.current); return; }
-    const arm = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setIdle(true), ms); };
+    const arm = (): void => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => (typing() ? arm() : setIdle(true)), ms); };
     const onActivity = () => { if (!document.hidden) arm(); };
     arm();
     ACTIVITY.forEach((e) => window.addEventListener(e, onActivity, { capture: true, passive: true }));
