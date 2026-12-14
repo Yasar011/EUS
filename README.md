@@ -34,6 +34,7 @@ The build goes into `dist/`. For a build that works from any folder or sub-path,
 
 ## Using it in the store
 
+- **Brand film.** The Eudaemon film (`public/intro/`) plays full screen when the app opens, after **5 seconds** untouched on the sign-in screen, and after **90 seconds** untouched while signed in. One touch returns to exactly where the iPad was; nobody is signed out and nothing is lost. The timings are at the top of `src/IdleIntro.tsx`. To skip the film on a device (for testing), set localStorage `eos-no-intro` to `1`.
 - **Sign in first.** Staff sign in with their username and password. The iPad stays signed in for 12 hours; **Sign out** is in the menu (top left).
 - **Customer view by default.** Stock, Orders and Sign out sit behind the menu icon in the top left. Stock metres on the Colour step show only while that menu is open.
 - **Option pictures.** Every collar, cuff, pocket, lapel, vent, waistband and hem choice shows a close-up drawing, in the customer's chosen cloth colour.

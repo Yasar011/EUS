@@ -1,8 +1,9 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWide } from './useWide';
 import { useAuth } from './auth';
 import { Login } from './Login';
+import { IDLE_ON_LOGIN_MS, IDLE_SIGNED_IN_MS, IntroFilm, useIdle } from './IdleIntro';
 import { GhostButton, PrimaryButton, cx } from './components/ui';
 import { OrdersPanel, StockPanel } from './components/Panels';
 import { FabricSwatch, TechDrawings } from './components/TechSheet';
@@ -237,9 +238,22 @@ function useOnline() {
   return online;
 }
 
+// Test and staff devices can skip the film with localStorage 'eos-no-intro' = '1'.
+const introAllowed = () => { try { return localStorage.getItem('eos-no-intro') !== '1'; } catch { return true; } };
+
 export default function App() {
   const session = useAuth((s) => s.session);
-  return session ? <Studio /> : <Login />;
+  // The film plays first when the app opens, then again whenever the iPad is left alone.
+  const [film, setFilm] = useState(introAllowed);
+  const [idle, resetIdle] = useIdle(session ? IDLE_SIGNED_IN_MS : IDLE_ON_LOGIN_MS, !film && introAllowed());
+  useEffect(() => { if (idle) setFilm(true); }, [idle]);
+  const close = useCallback(() => { setFilm(false); resetIdle(); }, [resetIdle]);
+  return (
+    <>
+      {session ? <Studio /> : <Login />}
+      <IntroFilm open={film} onClose={close} />
+    </>
+  );
 }
 
 function Studio() {

@@ -6,6 +6,7 @@ export default {
       borderRadius: { tag: '0px' },
       colors: {
         ink: '#3f3f3f',
+        brand: '#f9c405',
         cream: '#ffffff',
         sitecream: '#f5f1e8',
         paper: '#ffffff',
