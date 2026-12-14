@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
-import { ButtonChip, ChoiceCard, StepHeading, StockBadge, Swatch, cx } from '../components/ui';
+import { ButtonChip, ChoiceCard, ImageTile, StepHeading, StockBadge, Swatch, cx } from '../components/ui';
 import { catalogue, settings } from '../data/catalogue';
 import { en } from '../i18n/en';
 import { checkOption } from '../logic/compatibility';
@@ -18,25 +18,15 @@ export function GarmentStep() {
   return (
     <>
       <StepHeading title={title} subtitle={sub} />
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-2 gap-x-2 gap-y-8 md:grid-cols-3 xl:grid-cols-5">
         {catalogue.garmentTypes.map((g) => (
-          <ChoiceCard key={g.id} testId={`garment-${g.id}`} selected={selection.garmentTypeId === g.id} onClick={() => setGarment(g.id)} className="overflow-hidden">
-            <div className="aspect-[4/5] bg-studio">
-              <img src={g.image} alt="" className="h-full w-full object-cover" loading="lazy" />
-            </div>
-            <div className="p-4">
-              <div className="font-serif text-2xl">{g.name}</div>
-              <div className="text-sm text-ink/75">{g.tagline}</div>
-            </div>
-          </ChoiceCard>
+          <ImageTile key={g.id} testId={`garment-${g.id}`} image={g.image} title={g.name} meta={g.tagline} selected={selection.garmentTypeId === g.id} onClick={() => setGarment(g.id)} />
         ))}
         {soon.map((name) => (
-          <ChoiceCard key={name} disabled className="grid min-h-[140px] place-items-center p-4">
-            <div className="text-center">
-              <div className="font-serif text-2xl">{name}</div>
-              <div className="text-xs font-medium tracking-widest text-ink/60">{en.comingSoon}</div>
-            </div>
-          </ChoiceCard>
+          <div key={name} aria-disabled className="block">
+            <div className="grid aspect-[4/5] place-items-center bg-[#f4f4f3] text-[12px] tracking-[0.12em] text-ink/40">{en.comingSoon.toUpperCase()}</div>
+            <div className="px-1 pt-3 text-[14px] text-ink/45">{name}</div>
+          </div>
         ))}
       </div>
     </>
@@ -50,23 +40,10 @@ export function StyleStep() {
   return (
     <>
       <StepHeading title={title} subtitle={sub} />
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-2 gap-x-2 gap-y-8 md:grid-cols-3 xl:grid-cols-4">
         {styles.map((s) => (
-          <ChoiceCard key={s.id} testId={`style-${s.id}`} selected={selection.styleId === s.id} onClick={() => setStyle(s.id)} className="overflow-hidden">
-            <div className="relative aspect-[4/5] bg-studio">
-              <img src={s.image} alt="" className="h-full w-full object-cover" loading="lazy" />
-              {s.popular && (
-                <span className="absolute left-3 top-3 bg-cream/90 px-3 py-0.5 font-serif text-[15px] italic text-ink">
-                  {en.popular}
-                </span>
-              )}
-            </div>
-            <div className="p-4">
-              <div className="font-serif text-xl leading-snug">{s.name}</div>
-              <p className="mt-1 line-clamp-3 text-[13px] leading-snug text-ink/75">{s.description}</p>
-              <div className="mt-2 text-sm font-medium">from {formatINR(s.basePrice)}</div>
-            </div>
-          </ChoiceCard>
+          <ImageTile key={s.id} testId={`style-${s.id}`} image={s.image} title={s.name} meta={`From ${formatINR(s.basePrice)}`}
+            note={s.popular ? en.popular : undefined} selected={selection.styleId === s.id} onClick={() => setStyle(s.id)} />
         ))}
       </div>
     </>
@@ -83,25 +60,19 @@ export function FabricStep() {
   return (
     <>
       <StepHeading title={title} subtitle={sub} />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-x-2 gap-y-6 xl:grid-cols-3">
         {fabrics.map((f) => {
           const cols = catalogue.colours.filter((c) => c.fabricId === f.id && c.active);
           const inStock = cols.filter((c) => fabricLevel(stock[c.id], need) !== 'out').length;
           return (
-            <ChoiceCard key={f.id} testId={`fabric-${f.id}`} selected={selection.fabricId === f.id} onClick={() => setFabric(f.id)} className="p-4">
-              <div className="flex items-center gap-4">
-                <Swatch hex={cols[0]?.hex ?? '#eee'} weave={weaveDataUrl(f.textureKey)} size={64} />
-                <div className="min-w-0 pr-8">
-                  <div className="font-serif text-xl">{f.name}</div>
-                  <div className="text-xs text-ink/60">{f.composition}, {f.gsm} gsm</div>
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {f.tags.map((t) => <span key={t} className="text-xs text-ink/75 after:content-[','] last:after:content-none">{t}</span>)}
-                  </div>
-                </div>
+            <ChoiceCard bare key={f.id} testId={`fabric-${f.id}`} selected={selection.fabricId === f.id} onClick={() => setFabric(f.id)}>
+              <div className={cx('aspect-square p-0 outline outline-1 -outline-offset-1 transition-[outline-color] duration-300', selection.fabricId === f.id ? 'outline-ink' : 'outline-transparent')}>
+                <Swatch hex={cols[0]?.hex ?? '#eee'} weave={weaveDataUrl(f.textureKey)} size={0} className="!h-full !w-full" />
               </div>
-              <div className="mt-3 flex items-center justify-between text-sm">
-                <span className="text-ink/75">{inStock} of {cols.length} colours in stock</span>
-                <span className="font-medium">{formatAddon(f.priceAddon[g] ?? 0)}</span>
+              <div className="px-1 pt-3">
+                <div className={cx('text-[14px] text-ink', selection.fabricId === f.id && 'underline decoration-1 underline-offset-[5px]')}>{f.name}</div>
+                <div className="mt-0.5 text-[13px] text-ink/70">{f.composition}, {f.gsm} gsm</div>
+                <div className="mt-0.5 text-[13px] text-ink/70">{formatAddon(f.priceAddon[g] ?? 0)}<span className="text-ink/45"> · {inStock} of {cols.length} colours</span></div>
               </div>
             </ChoiceCard>
           );
@@ -126,25 +97,25 @@ export function ColourStep() {
   return (
     <>
       <StepHeading title={title} subtitle={`${fabric.name}. ${sub}`} />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+      <div className="grid grid-cols-3 gap-x-2 gap-y-5 xl:grid-cols-4">
         {colours.map((c) => {
           const st = stock[c.id];
           const level = fabricLevel(st, need);
           const out = level === 'out';
           return (
             <ChoiceCard
+              bare
               key={c.id}
               testId={`colour-${c.id}`}
               selected={selection.colourId === c.id}
               onClick={() => (out ? setOutPick(c) : (setOutPick(null), setColour(c.id)))}
-              className={cx('p-3', out && 'opacity-60')}
             >
-              <div className={cx('flex flex-col items-center gap-2 py-1 text-center', out && 'grayscale')}>
-                <Swatch hex={c.hex} weave={weave} size={64} />
-                <div className="text-sm font-medium leading-tight">{c.name}</div>
+              <div className={cx('aspect-square outline outline-1 -outline-offset-1 transition-[outline-color] duration-300', selection.colourId === c.id ? 'outline-ink outline-offset-[3px]' : 'outline-transparent', out && 'opacity-40 grayscale')}>
+                <Swatch hex={c.hex} weave={weave} size={0} className="!h-full !w-full" />
               </div>
-              <div className="mt-2 flex flex-col items-center gap-1">
-                <StockBadge level={level} />
+              <div className="px-1 pt-2.5">
+                <div className={cx('text-[14px] leading-tight', out ? 'text-ink/45' : 'text-ink', selection.colourId === c.id && 'underline decoration-1 underline-offset-[5px]')}>{c.name}</div>
+                <div className="mt-1"><StockBadge level={level} /></div>
                 {/* Metres are for staff; customers only see the badge. */}
                 <span className="staff-only text-[11px] text-ink/60">{st ? en.metresLeft(st.availableM) : '—'}</span>
               </div>
@@ -159,13 +130,13 @@ export function ColourStep() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
-            className="mt-5 border-l-4 border-sand bg-paper p-4"
+            className="mt-8 border-t border-ink pt-5"
             role="status"
             data-testid="out-of-stock-panel"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="font-medium">{en.outOfStockTitle(outPick.name)}</div>
+                <div className="font-serif text-[22px]">{en.outOfStockTitle(outPick.name)}</div>
                 <div className="text-sm text-ink/75">{en.similar}</div>
               </div>
               <button className="h-10 w-10 rounded-tag text-xl text-ink/60 hover:bg-paper" onClick={() => setOutPick(null)} aria-label="Close">×</button>
@@ -174,10 +145,10 @@ export function ColourStep() {
               {suggestions.map((c) => {
                 const f = catalogue.fabrics.find((x) => x.id === c.fabricId)!;
                 return (
-                  <ChoiceCard key={c.id} testId={`suggest-${c.id}`} onClick={() => { setColour(c.id, c.fabricId); setOutPick(null); }} className="p-3">
-                    <div className="flex flex-col items-center gap-2 text-center">
-                      <Swatch hex={c.hex} weave={weaveDataUrl(f.textureKey)} size={48} />
-                      <div className="text-sm font-medium leading-tight">{c.name}</div>
+                  <ChoiceCard bare key={c.id} testId={`suggest-${c.id}`} onClick={() => { setColour(c.id, c.fabricId); setOutPick(null); }}>
+                    <div className="flex flex-col gap-2">
+                      <Swatch hex={c.hex} weave={weaveDataUrl(f.textureKey)} size={0} className="aspect-square !h-auto !w-full" />
+                      <div className="text-[14px] leading-tight">{c.name}</div>
                       {f.id !== fabric.id && <div className="text-[11px] text-ink/60">{en.otherFabric(f.name)}</div>}
                     </div>
                   </ChoiceCard>
@@ -205,14 +176,14 @@ export function OptionStep({ stepKey }: { stepKey: string }) {
 
   return (
     <>
-      <StepHeading title={label} subtitle="Tap to choose. Greyed options don’t go with your other choices." />
-      <div className="space-y-7">
+      <StepHeading title={label} subtitle="Greyed options don’t go with your other choices." />
+      <div className="space-y-9">
         {groups.map((grp) => {
           const opts = catalogue.options.filter((o) => o.groupId === grp.id && o.active);
           return (
             <section key={grp.id}>
-              <h2 className="mb-2.5 text-sm font-medium text-ink">{grp.label}</h2>
-              <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+              <h2 className="mb-3 text-[12px] uppercase tracking-[0.14em] text-ink/60">{grp.label}</h2>
+              <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
                 {opts.map((o) => {
                   const v = checkOption(catalogue, selection, o.id);
                   let reason = v.ok ? undefined : v.reason;
@@ -235,17 +206,19 @@ export function OptionStep({ stepKey }: { stepKey: string }) {
                       disabled={!!reason}
                       reason={reason}
                       onClick={() => setOption(grp.key, o.id)}
-                      className="px-4 py-3"
+                      className="px-4 py-3.5"
                     >
-                      <div className="flex items-center gap-3 pr-8">
-                        {o.swatch && <ButtonChip hex={o.swatch} />}
-                        <div className="min-w-0">
-                          <div className="font-medium leading-tight">{o.name}</div>
-                          {o.description && <div className="mt-0.5 text-[12.5px] leading-snug text-ink/75">{o.description}</div>}
+                      <div className="flex items-start gap-3">
+                        {o.swatch && <ButtonChip hex={o.swatch} size={30} />}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-[15px] leading-tight text-current">{o.name}</span>
+                            <span className="shrink-0 text-[13px] text-ink/60">{formatAddon(o.priceAddon)}</span>
+                          </div>
+                          {o.description && <div className="mt-1 text-[13px] leading-snug text-ink/65">{o.description}</div>}
                         </div>
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
-                        <span className="font-medium text-ink/85">{formatAddon(o.priceAddon)}</span>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] empty:hidden">
                         {level && <StockBadge level={level} extra={o.trimId ? en.buttonsLeft(inv.trims[o.trimId]?.available ?? 0) : undefined} />}
                       </div>
                     </ChoiceCard>
@@ -258,10 +231,10 @@ export function OptionStep({ stepKey }: { stepKey: string }) {
 
         {g === 'shirt' && stepKey === 'details' && (
           <section>
-            <h2 className="mb-2.5 text-sm font-medium text-ink">
+            <h2 className="mb-3 text-[12px] uppercase tracking-[0.14em] text-ink/60">
               {en.monogram} <span className="font-normal text-ink/60">+{formatINR(settings.monogramPrice)}</span>
             </h2>
-            <div className="flex flex-wrap items-center gap-4 rounded-tag border border-rule bg-paper p-4">
+            <div className="flex flex-wrap items-center gap-4 border border-rule p-4">
               <input
                 data-testid="monogram-input"
                 value={mono?.text ?? ''}

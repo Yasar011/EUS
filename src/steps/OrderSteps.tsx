@@ -32,9 +32,9 @@ function Summary({ compact }: { compact?: boolean }) {
           </li>
         ))}
       </ul>
-      <div className="flex items-baseline justify-between rounded-b-2xl bg-cream px-4 py-3">
+      <div className="flex items-baseline justify-between border-t border-rule px-4 py-3">
         <span className="font-medium">{en.total}</span>
-        <span data-testid="review-total" className="font-serif text-3xl tabular-nums">{formatINR(total)}</span>
+        <span data-testid="review-total" className="text-[20px] tabular-nums">{formatINR(total)}</span>
       </div>
     </div>
   );
@@ -159,7 +159,7 @@ export function ConfirmStep() {
           </label>
         </div>
         <div className="space-y-4">
-          {!measure.signature && <p className="border-l-2 border-ochre bg-paper px-3 py-2 text-sm text-ink/80" data-testid="unsigned">The customer has not signed their measurements yet. You can still confirm, or go back to Measure.</p>}
+          {!measure.signature && <p className="border-l border-ink px-3 py-1 text-[13px] text-ink/75" data-testid="unsigned">The customer has not signed their measurements yet. You can still confirm, or go back to Measure.</p>}
           <Summary compact />
           <PrimaryButton onClick={submit} testId="place-order">{en.confirm.place}, {formatINR(total)}</PrimaryButton>
         </div>
@@ -179,7 +179,7 @@ export function DoneScreen() {
   const fabric = catalogue.fabrics.find((f) => f.id === item.fabricId)!;
   return (
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-xl py-6 text-center" data-testid="done">
-      <div className="mx-auto mb-4 grid h-16 w-16 place-items-center bg-sand text-3xl text-ink">✓</div>
+      <div className="mx-auto mb-5 h-px w-12 bg-ink" aria-hidden />
       <h1 className="font-serif text-4xl">{en.done.title}</h1>
       <p className="mt-1 text-ink/75">{en.done.subtitle}</p>
       <div className="mt-6 rounded-tag border border-rule bg-paper p-5 text-left">

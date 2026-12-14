@@ -57,7 +57,7 @@ export function BodyDiagram({ garment, active, keys, filled, next, onPick }: {
     .sort(([, a], [, b]) => Number(Math.abs(b[2] - b[0]) < Math.abs(b[3] - b[1])) - Number(Math.abs(a[2] - a[0]) < Math.abs(a[3] - a[1])));
   return (
     <svg viewBox="0 0 200 420" className="h-full max-h-[460px] w-full" role="group" aria-label="Tap a line to measure it">
-      <g fill="#efeae1" stroke="#b9b0a3" strokeWidth="1.5" strokeLinejoin="round">
+      <g fill="#f1f1f0" stroke="#bdbcb9" strokeWidth="1.2" strokeLinejoin="round">
         <circle cx="100" cy="36" r="22" />
         <path d="M90 56 h20 v14 h-20z" />
         <path d="M60 80 Q100 70 140 80 L150 86 L178 246 L164 250 L142 140 L136 196 L142 250 L124 404 L102 404 L100 272 L98 404 L76 404 L58 250 L64 196 L58 140 L36 250 L22 246 L50 86 Z" />

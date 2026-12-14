@@ -5,7 +5,7 @@
 html, body, #root { height: 100%; }
 /* The studio is always light, even when the iPad is in dark mode. */
 :root, :root[data-theme=dark] { color-scheme: light only; }
-input, textarea, select { background-color: #fff; color: #3f3f3f; caret-color: #3f3f3f; border-radius: 0; }
+input, textarea, select { background-color: #fff; border-color: #d6d5d5; color: #3f3f3f; caret-color: #3f3f3f; border-radius: 0; }
 input::placeholder, textarea::placeholder { color: rgba(63,63,63,.4); }
 input:focus, textarea:focus { border-color: #3f3f3f; box-shadow: 0 0 0 1px #3f3f3f; }
 body { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
@@ -15,12 +15,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 1px
 
 /* Pinking-shear edge used for every fabric swatch. */
 .pinked { clip-path: polygon(0% 0%,7% 4%,14% 0%,21% 4%,29% 0%,36% 4%,43% 0%,50% 4%,57% 0%,64% 4%,71% 0%,79% 4%,86% 0%,93% 4%,100% 0%,96% 7%,100% 14%,96% 21%,100% 29%,96% 36%,100% 43%,96% 50%,100% 57%,96% 64%,100% 71%,96% 79%,100% 86%,96% 93%,100% 100%,93% 96%,86% 100%,79% 96%,71% 100%,64% 96%,57% 100%,50% 96%,43% 100%,36% 96%,29% 100%,21% 96%,14% 100%,7% 96%,0% 100%,4% 93%,0% 86%,4% 79%,0% 71%,4% 64%,0% 57%,4% 50%,0% 43%,4% 36%,0% 29%,4% 21%,0% 14%,4% 7%); }
-.font-serif { font-weight: 500; letter-spacing: -0.03em; }
-body { letter-spacing: 0.035em; color: #3f3f3f; }
-h1.font-serif { letter-spacing: -0.045em; }
+.font-serif { font-weight: 500; letter-spacing: -0.04em; }
+body { letter-spacing: 0.04em; color: #3f3f3f; background: #fff; font-size: 15px; }
+h1.font-serif { letter-spacing: -0.06em; }
 
 /* Centimetre ticks along the top edge of the tape. */
 .tape { background-image:
   repeating-linear-gradient(90deg, rgba(24,32,46,.55) 0 1px, transparent 1px 9.2px),
   repeating-linear-gradient(90deg, rgba(24,32,46,.8) 0 1px, transparent 1px 46px);
   background-size: 100% 7px, 100% 13px; background-repeat: no-repeat; background-position: 0 0, 0 0; }
+
+/* Stock metres and other staff detail appear only while the staff menu is open. */
+.staff-only { display: none; }
+body.staff .staff-only { display: block; }

@@ -42,21 +42,21 @@ export function StockPanel({ open, onClose }: { open: boolean; onClose: () => vo
     <Sheet open={open} onClose={onClose} title={en.stockPanel.title} testId="stock-panel">
       <p className="mb-4 text-sm text-ink/75">{en.stockPanel.hint}</p>
       <h3 className="mb-2 text-sm font-medium text-ink">{en.stockPanel.buttons}</h3>
-      <div className="mb-6 divide-y divide-stone-200 rounded-tag bg-paper ring-1 ring-rule">
+      <div className="mb-6 divide-y divide-rule rounded-tag bg-paper ring-1 ring-rule">
         {Object.entries(trims).map(([id, t]) => (
           <div key={id} className="flex items-center gap-3 px-4 py-2.5">
             <span className="flex-1 text-sm font-medium">{t.name}</span>
             <span className="text-xs text-ink/60">reserved {t.reserved}</span>
             <input type="number" min={0} value={t.available} aria-label={`${t.name} available`} data-testid={`trim-${id}`}
               onChange={(e) => setTrim(id, { available: Math.max(0, Number(e.target.value)) })}
-              className="h-11 w-24 rounded-lg border border-rule px-2 text-right tabular-nums" />
+              className="h-11 w-24 border border-line px-2 text-right tabular-nums" />
           </div>
         ))}
       </div>
       {catalogue.fabrics.map((f) => (
         <div key={f.id} className="mb-5">
           <h3 className="mb-2 text-sm font-medium text-ink">{f.name}</h3>
-          <div className="divide-y divide-stone-200 rounded-tag bg-paper ring-1 ring-rule">
+          <div className="divide-y divide-rule rounded-tag bg-paper ring-1 ring-rule">
             {catalogue.colours.filter((c) => c.fabricId === f.id).map((c) => {
               const s = fabric[c.id];
               return (
@@ -67,7 +67,7 @@ export function StockPanel({ open, onClose }: { open: boolean; onClose: () => vo
                   {s.reservedM > 0 && <span className="text-xs text-ink/60">res. {s.reservedM} m</span>}
                   <input type="number" min={0} step={0.1} value={s.availableM} aria-label={`${f.name} ${c.name} metres available`} data-testid={`stock-${c.id}`}
                     onChange={(e) => setFabric(c.id, { availableM: Math.max(0, Number(e.target.value)) })}
-                    className="h-11 w-24 rounded-lg border border-rule px-2 text-right tabular-nums" />
+                    className="h-11 w-24 border border-line px-2 text-right tabular-nums" />
                   <span className="text-xs text-ink/60">m</span>
                 </div>
               );
@@ -92,7 +92,7 @@ export function OrdersPanel({ open, onClose }: { open: boolean; onClose: () => v
           const colour = catalogue.colours.find((c) => c.id === it.colourId);
           return (
             <li key={o.id} className="flex items-center gap-4 rounded-tag bg-paper p-3 ring-1 ring-rule">
-              <img src={style?.image} alt="" className="h-16 w-12 rounded-lg object-cover" />
+              <img src={style?.image} alt="" className="h-16 w-12 bg-studio object-cover" />
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{o.id}, {customers[o.customerId]?.name}</div>
                 <div className="truncate text-sm text-ink/75">{style?.name} in {colour?.name}</div>

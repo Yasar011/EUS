@@ -15,43 +15,53 @@ export function Check({ className = '' }: { className?: string }) {
   );
 }
 
-/** A choice: a flat ivory panel, outlined in charcoal when chosen. */
+/** A text choice: white, a hairline border, charcoal when chosen. No badges. */
 export function ChoiceCard({
-  selected, disabled, onClick, children, className, reason, testId,
+  selected, disabled, onClick, children, className, reason, testId, bare,
 }: {
   selected?: boolean; disabled?: boolean; onClick?: () => void; children: ReactNode; className?: string; reason?: string; testId?: string;
+  /** Image tiles: no border at all, like the shop's product grid. */
+  bare?: boolean;
 }) {
   return (
-    <motion.button
+    <button
       type="button"
       data-testid={testId}
       aria-pressed={selected}
       aria-disabled={disabled}
       onClick={disabled ? undefined : onClick}
-      whileTap={disabled ? undefined : { scale: 0.985 }}
       className={cx(
-        'relative w-full min-h-[56px] bg-paper text-left outline outline-1 -outline-offset-1 transition-[outline-color] duration-300',
-        selected ? 'outline-ink' : 'outline-rule hover:outline-ink/40',
-        disabled && 'cursor-not-allowed bg-transparent text-ink/40 hover:outline-rule',
+        'group relative w-full text-left transition-[border-color,color] duration-300',
+        bare ? 'flex flex-col self-start' : 'min-h-[56px] border bg-white',
+        !bare && (selected ? 'border-ink' : 'border-rule hover:border-line'),
+        disabled && 'cursor-not-allowed text-ink/35',
         className,
       )}
     >
       {children}
-      {selected && (
-        <span className="absolute right-3 top-3 grid h-6 w-6 place-items-center rounded-full bg-ink text-white" aria-hidden>
-          <Check className="h-3.5 w-3.5" />
-        </span>
-      )}
-      {disabled && reason && <span className="mt-1 block px-4 pb-3 text-xs font-medium text-ink/75">{reason}</span>}
-    </motion.button>
+      {disabled && reason && <span className="mt-1 block px-4 pb-3 text-[12px] text-ink/60">{reason}</span>}
+    </button>
   );
 }
 
-const levelStyle: Record<StockLevel, string> = {
-  in: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
-  low: 'bg-amber-50 text-amber-800 ring-amber-200',
-  out: 'bg-stone-100 text-ink/60 ring-rule',
-};
+/** Product tile, as on the shop: photo on studio grey, a small caption beneath. */
+export function ImageTile({ image, title, meta, note, selected, onClick, testId }: {
+  image: string; title: string; meta?: string; note?: string; selected?: boolean; onClick?: () => void; testId?: string;
+}) {
+  return (
+    <ChoiceCard bare selected={selected} onClick={onClick} testId={testId}>
+      <div className={cx('relative aspect-[4/5] overflow-hidden bg-studio outline outline-1 -outline-offset-1 transition-[outline-color] duration-300', selected ? 'outline-ink' : 'outline-transparent')}>
+        <img src={image} alt="" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.02]" loading="lazy" />
+      </div>
+      <div className="px-1 pt-3 pb-1">
+        <div className={cx('text-[14px] text-ink', selected && 'underline decoration-1 underline-offset-[5px]')}>{title}</div>
+        {meta && <div className="mt-0.5 text-[14px] text-ink/75">{meta}</div>}
+        {note && <div className="mt-0.5 text-[12px] text-ink/55">{note}</div>}
+      </div>
+    </ChoiceCard>
+  );
+}
+
 /** A button, drawn as a button: round, with four holes. */
 export function ButtonChip({ hex, size = 34 }: { hex: string; size?: number }) {
   return (
@@ -63,11 +73,11 @@ export function ButtonChip({ hex, size = 34 }: { hex: string; size?: number }) {
   );
 }
 
-const dotStyle: Record<StockLevel, string> = { in: 'bg-[#7d8b6a]', low: 'bg-ochre', out: 'bg-rule' };
+const dotStyle: Record<StockLevel, string> = { in: 'bg-ink/35', low: 'bg-ochre', out: 'bg-line' };
 
 export function StockBadge({ level, extra }: { level: StockLevel; extra?: string }) {
   return (
-    <span className={cx('inline-flex items-center gap-1.5 text-xs', levelStyle[level])}>
+    <span className={cx('inline-flex items-center gap-1.5 text-[12px] text-ink/60', level === 'out' && 'text-ink/45')}>
       <span className={cx('h-1.5 w-1.5 rounded-full', dotStyle[level])} />
       {en.stockLevel[level]}
       {extra && <span className="font-normal text-ink/60 no-underline">({extra})</span>}
@@ -77,10 +87,10 @@ export function StockBadge({ level, extra }: { level: StockLevel; extra?: string
 
 export function StepHeading({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="font-serif text-[2.1rem] font-normal leading-[1.05] tracking-[-0.01em] text-ink [font-variation-settings:'opsz'_24] font-medium md:text-[2.75rem]">{title}</h1>
-        {subtitle && <p className="mt-2 max-w-[60ch] text-[15px] text-ink/75">{subtitle}</p>}
+        <h1 className="font-serif text-[30px] leading-[1.15] text-ink md:text-[34px]">{title}</h1>
+        {subtitle && <p className="mt-1.5 max-w-[60ch] text-[14px] text-ink/70">{subtitle}</p>}
       </div>
       {children}
     </div>
@@ -95,7 +105,7 @@ export function PrimaryButton({ children, disabled, onClick, testId, type = 'but
       whileTap={disabled ? undefined : { scale: 0.97 }}
       disabled={disabled}
       onClick={onClick}
-      className="min-h-[52px] bg-ink px-9 text-[15px] tracking-[0.07em] text-white transition-colors duration-300 hover:bg-black disabled:cursor-not-allowed disabled:bg-ink/25 disabled:text-white"
+      className="min-h-[46px] min-w-[150px] bg-ink px-8 text-[14px] tracking-[0.07em] text-white transition-colors duration-300 hover:bg-black disabled:cursor-not-allowed disabled:bg-[#cfcfcf] disabled:text-white"
     >
       {children}
     </motion.button>
@@ -108,20 +118,20 @@ export function GhostButton({ children, onClick, testId }: { children: ReactNode
       type="button"
       data-testid={testId}
       onClick={onClick}
-      className="min-h-[48px] border border-ink/70 bg-transparent px-6 text-[14px] tracking-[0.05em] text-ink transition-colors duration-300 hover:bg-ink hover:text-white"
+      className="min-h-[46px] border border-ink bg-transparent px-7 text-[14px] tracking-[0.07em] text-ink transition-colors duration-300 hover:bg-ink hover:text-white"
     >
       {children}
     </button>
   );
 }
 
-/** Fabric swatch cut with pinking shears, weave tinted with the colour. */
+/** Fabric swatch: a clean square of cloth, weave tinted with the colour. */
 export function Swatch({ hex, weave, size = 56, className }: { hex: string; weave?: string; size?: number; className?: string }) {
   return (
     <span
-      className={cx('pinked block shrink-0', className)}
+      className={cx('block shrink-0 shadow-[inset_0_0_0_1px_rgba(0,0,0,.06)]', className)}
       style={{
-        width: size, height: size, backgroundColor: hex,
+        ...(size ? { width: size, height: size } : {}), backgroundColor: hex,
         backgroundImage: weave ? `url(${weave})` : undefined,
         backgroundSize: '64px', backgroundBlendMode: 'multiply',
       }}

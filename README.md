@@ -4,7 +4,7 @@ The in-store sales studio for Eudaemon Clothing. A stylist and a customer use it
 
 This is **front end only**. Inventory, orders and the current draft are mock data kept in the browser (localStorage). No server or Firebase connection is needed yet.
 
-![Measurements](screenshots/measure-features.png)
+![Studio](screenshots/white-05-collar.png)
 
 ## Run it
 

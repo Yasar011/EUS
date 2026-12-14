@@ -9,25 +9,15 @@ import { cx } from './ui';
 
 const optionName = (id?: string) => catalogue.options.find((o) => o.id === id);
 
-/** Zig-zag "pinking shears" edge, like the fabric swatches pinned in the catalogue. */
-const pinked = (() => {
-  const n = 14, d = 3.2, pts: string[] = [];
-  for (let i = 0; i <= n; i++) pts.push(`${(i * 100) / n}% ${i % 2 ? d : 0}%`);
-  for (let i = 0; i <= n; i++) pts.push(`${100 - (i % 2 ? d : 0)}% ${(i * 100) / n}%`);
-  for (let i = n; i >= 0; i--) pts.push(`${(i * 100) / n}% ${100 - (i % 2 ? d : 0)}%`);
-  for (let i = n; i >= 0; i--) pts.push(`${i % 2 ? d : 0}% ${(i * 100) / n}%`);
-  return `polygon(${pts.join(',')})`;
-})();
-
 export function FabricSwatch({ sel, size = 96 }: { sel: Selection; size?: number }) {
   const colour = catalogue.colours.find((c) => c.id === sel.colourId);
   const fabric = catalogue.fabrics.find((f) => f.id === sel.fabricId);
   if (!colour || !fabric) return null;
   return (
     <span
-      className="pinked block shrink-0"
+      className="block shrink-0 shadow-[inset_0_0_0_1px_rgba(0,0,0,.08)]"
       style={{
-        width: size, height: size, clipPath: pinked, backgroundColor: colour.hex,
+        width: size, height: size, backgroundColor: colour.hex,
         backgroundImage: `url(${weaveDataUrl(fabric.textureKey)})`, backgroundSize: '64px', backgroundBlendMode: 'multiply',
       }}
       aria-label={`${fabric.name}, ${colour.name}`}
@@ -41,7 +31,7 @@ export function TechDrawings({ sel }: { sel: Selection }) {
   const style = catalogue.styles.find((s) => s.id === sel.styleId);
   if (!style) return null;
   return (
-    <div className="flex h-full flex-col bg-paper px-5 pb-3 pt-4 md:px-8 md:pt-6" data-testid="tech-drawings">
+    <div className="flex h-full flex-col bg-white px-5 pb-3 pt-4 md:px-9 md:pt-6" data-testid="tech-drawings">
       <div className="flex items-start justify-between gap-4 border-b border-rule pb-2">
         <div className="min-w-0">
           <div className="truncate font-serif text-2xl font-medium leading-tight md:text-3xl">{style.name}</div>
@@ -59,10 +49,10 @@ export function TechDrawings({ sel }: { sel: Selection }) {
       </div>
       <div className="flex items-center justify-between border-t border-rule pt-2">
         <span className="text-sm font-medium tracking-[0.2em]">EUDAEMON<span className="text-amber-500">.</span></span>
-        <div className="flex rounded-tag bg-cream p-1 ring-1 ring-rule" role="radiogroup" aria-label="Drawing">
+        <div className="flex gap-4" role="radiogroup" aria-label="Drawing">
           {[false, true].map((c) => (
             <button key={String(c)} type="button" role="radio" aria-checked={inColour === c} onClick={() => setInColour(c)} data-testid={`drawing-${c ? 'colour' : 'line'}`}
-              className={cx('min-h-[40px] rounded-[2px] px-4 text-sm font-medium', inColour === c ? 'bg-ink text-white' : 'text-ink/75')}>
+              className={cx('min-h-[40px] text-[13px] underline-offset-[6px]', inColour === c ? 'text-ink underline decoration-1' : 'text-ink/55 hover:text-ink')}>
               {c ? 'In your colour' : 'Line drawing'}
             </button>
           ))}
@@ -112,7 +102,7 @@ export function SpecDetails({ sel }: { sel: Selection }) {
   const sizes = Object.keys(set.sizeChart);
 
   return (
-    <div className="rounded-tag bg-paper p-5 ring-1 ring-rule" data-testid="spec">
+    <div className="border-t border-rule pt-6" data-testid="spec">
       <p className="text-[15px] leading-relaxed text-ink/85">{style.description}</p>
       <div className="mt-4 grid gap-5 sm:grid-cols-[1fr_1fr_auto]">
         <Bullets title="Construction Details:" items={construction} />
