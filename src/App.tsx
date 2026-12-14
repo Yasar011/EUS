@@ -1,6 +1,8 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { useWide } from './useWide';
+import { useAuth } from './auth';
+import { Login } from './Login';
 import { GhostButton, PrimaryButton, cx } from './components/ui';
 import { OrdersPanel, StockPanel } from './components/Panels';
 import { FabricSwatch, TechDrawings } from './components/TechSheet';
@@ -20,6 +22,8 @@ function Header({ onStock, onOrders }: { onStock: () => void; onOrders: () => vo
   const [armed, setArmed] = useState(false);
   // Stock and orders are for staff; tucked behind the menu so the customer sees only their garment.
   const [staff, setStaff] = useState(false);
+  const signOut = useAuth((s) => s.signOut);
+  const user = useAuth((s) => s.session?.user);
   useEffect(() => { document.body.classList.toggle('staff', staff); }, [staff]);
   const link = 'min-h-[44px] px-2 text-[14px] text-ink hover:underline underline-offset-4';
   return (
@@ -31,9 +35,11 @@ function Header({ onStock, onOrders }: { onStock: () => void; onOrders: () => vo
             : <svg width="22" height="16" viewBox="0 0 22 16" aria-hidden><path d="M0 1h22M0 8h22M0 15h22" stroke="#3f3f3f" strokeWidth="1.1" /></svg>}
         </button>
         {staff && (
-          <div className="flex items-center gap-1">
-            <button type="button" className={link} onClick={onStock} data-testid="open-stock">{en.stock}</button>
-            <button type="button" className={link} onClick={onOrders} data-testid="open-orders">{en.orders}</button>
+          <div className="absolute left-4 top-[60px] z-40 flex min-w-[200px] flex-col border border-rule bg-white py-2 shadow-[0_8px_24px_rgba(0,0,0,.06)] md:left-9" role="menu">
+            <button type="button" role="menuitem" className={cx(link, 'px-5 text-left')} onClick={() => { setStaff(false); onStock(); }} data-testid="open-stock">{en.stock}</button>
+            <button type="button" role="menuitem" className={cx(link, 'px-5 text-left')} onClick={() => { setStaff(false); onOrders(); }} data-testid="open-orders">{en.orders}</button>
+            <div className="mx-5 my-1 h-px bg-rule" />
+            <button type="button" role="menuitem" className={cx(link, 'px-5 text-left text-ink/60')} onClick={signOut} data-testid="sign-out">Sign out{user ? ` (${user})` : ''}</button>
           </div>
         )}
       </div>
@@ -232,6 +238,11 @@ function useOnline() {
 }
 
 export default function App() {
+  const session = useAuth((s) => s.session);
+  return session ? <Studio /> : <Login />;
+}
+
+function Studio() {
   const step = useStudio((s) => s.step);
   const [stockOpen, setStockOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);

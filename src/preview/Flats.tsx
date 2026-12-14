@@ -179,7 +179,9 @@ function JacketFlat({ sel, view, p }: { sel: Selection; view: View; p: Pen }) {
   const fit = fitOf(sel);
   const sx = fit === 'slim' ? 88 : fit === 'relaxed' ? 74 : 81;
   const closure = o.closure ?? 'jacket-closure-sb2';
-  const tailored = closure === 'jacket-closure-sb2' || closure === 'jacket-closure-db6';
+  // Band and shirt collars have no lapel to roll, so they are drawn as a straight front.
+  const softCollar = o.lapel === 'jacket-lapel-band' || o.lapel === 'jacket-lapel-shirt';
+  const tailored = (closure === 'jacket-closure-sb2' || closure === 'jacket-closure-db6') && !softCollar;
   const db = closure === 'jacket-closure-db6';
   const curvedFront = closure === 'jacket-closure-sb2';
 
@@ -313,9 +315,10 @@ function JacketFlat({ sel, view, p }: { sel: Selection; view: View; p: Pen }) {
             </>
           )}
           {(() => {
-            const n = closure === 'jacket-closure-sb5' ? 5 : 4;
-            const top = 62;
-            const bottom = H - 44;
+            const two = closure === 'jacket-closure-sb2' || closure === 'jacket-closure-db6';
+            const n = closure === 'jacket-closure-sb5' ? 5 : two ? 2 : 4;
+            const top = two ? 150 : 62;
+            const bottom = two ? 210 : H - 44;
             return Array.from({ length: n }, (_, i) => <Btn key={i} x={150} y={top + ((bottom - top) * i) / (n - 1)} p={p} />);
           })()}
         </>
@@ -462,15 +465,49 @@ export function penFor(sel: Selection, inColour: boolean): Pen {
   return { ink: dark ? '#efe9df' : '#2b2b2b', fill: hex, inner: dark ? '#f3efe8' : '#b9b4ab', button: btn };
 }
 
-export function Flat({ sel, view, inColour = false, className }: { sel: Selection; view: View; inColour?: boolean; className?: string }) {
+export function Flat({ sel, view, inColour = false, className, box, label: aria }: { sel: Selection; view: View; inColour?: boolean; className?: string; box?: string; label?: string }) {
   const p = penFor(sel, inColour);
   const g = sel.garmentTypeId;
-  const label = `${view === 'front' ? 'Front' : 'Back'} technical drawing`;
+  const label = aria ?? `${view === 'front' ? 'Front' : 'Back'} technical drawing`;
   return (
-    <svg viewBox={`38 8 ${W - 76} ${Hbox - 12}`} className={className} role="img" aria-label={label} data-testid={`flat-${view}`}>
+    <svg viewBox={box ?? `38 8 ${W - 76} ${Hbox - 12}`} className={className} role="img" aria-label={label} data-testid={box ? undefined : `flat-${view}`}>
       {g === 'shirt' && <ShirtFlat sel={sel} view={view} p={p} />}
       {g === 'jacket' && <JacketFlat sel={sel} view={view} p={p} />}
       {g === 'trouser' && <TrouserFlat sel={sel} view={view} p={p} />}
     </svg>
   );
+}
+
+/** Where to look for each option group: which side, and a close crop of the detail. */
+const FULL = '38 8 224 348';
+const DETAIL: Record<string, { view: View; box: string }> = {
+  'shirt.collar': { view: 'front', box: '106 12 88 88' },
+  'shirt.sleeve': { view: 'front', box: FULL },
+  'shirt.cuff': { view: 'front', box: '34 226 64 64' },
+  'shirt.placket': { view: 'front', box: '112 50 76 76' },
+  'shirt.pocket': { view: 'front', box: '138 84 70 70' },
+  'shirt.back': { view: 'back', box: '96 16 108 108' },
+  'shirt.fit': { view: 'front', box: FULL },
+  'jacket.closure': { view: 'front', box: '58 40 184 184' },
+  'jacket.lapel': { view: 'front', box: '92 24 116 116' },
+  'jacket.chestPocket': { view: 'front', box: '140 76 90 90' },
+  'jacket.waistPocket': { view: 'front', box: '56 178 112 112' },
+  'jacket.vent': { view: 'back', box: '90 226 120 120' },
+    'jacket.fit': { view: 'front', box: FULL },
+  'trouser.waistband': { view: 'front', box: '84 8 132 92' },
+  'trouser.pleats': { view: 'front', box: '84 8 132 92' },
+  'trouser.backPocket': { view: 'back', box: '84 20 132 92' },
+  'trouser.legPocket': { view: 'front', box: '56 96 140 150' },
+  'trouser.hem': { view: 'front', box: '84 280 132 76' },
+  'trouser.fit': { view: 'front', box: FULL },
+};
+
+/** A small drawing of one option, cut in the customer's chosen cloth when they have one. */
+export const hasOptionArt = (garment: string | undefined, groupKey: string) => !!DETAIL[`${garment}.${groupKey}`];
+
+export function OptionArt({ sel, groupKey, optionId, name, className }: { sel: Selection; groupKey: string; optionId: string; name: string; className?: string }) {
+  const d = DETAIL[`${sel.garmentTypeId}.${groupKey}`];
+  if (!d) return null;
+  const s: Selection = { ...sel, options: { ...sel.options, [groupKey]: optionId } };
+  return <Flat sel={s} view={d.view} box={d.box} inColour={!!sel.colourId} className={className} label={`${name}, drawing`} />;
 }

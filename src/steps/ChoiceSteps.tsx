@@ -7,6 +7,7 @@ import { checkOption } from '../logic/compatibility';
 import { formatAddon, formatINR } from '../logic/pricing';
 import { buttonsNeeded, fabricLevel, fabricNeeded, fitKeyOf, similarInStock, trimLevel } from '../logic/stock';
 import { weaveDataUrl } from '../preview/textures';
+import { OptionArt, hasOptionArt } from '../preview/Flats';
 import { useInventory } from '../store/inventory';
 import { useStudio } from '../store/studio';
 import type { Colour } from '../types';
@@ -183,7 +184,7 @@ export function OptionStep({ stepKey }: { stepKey: string }) {
           return (
             <section key={grp.id}>
               <h2 className="mb-3 text-[12px] uppercase tracking-[0.14em] text-ink/60">{grp.label}</h2>
-              <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2">
                 {opts.map((o) => {
                   const v = checkOption(catalogue, selection, o.id);
                   let reason = v.ok ? undefined : v.reason;
@@ -206,16 +207,18 @@ export function OptionStep({ stepKey }: { stepKey: string }) {
                       disabled={!!reason}
                       reason={reason}
                       onClick={() => setOption(grp.key, o.id)}
-                      className="px-4 py-3.5"
+                      className="p-3"
                     >
-                      <div className="flex items-start gap-3">
-                        {o.swatch && <ButtonChip hex={o.swatch} size={30} />}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-[15px] leading-tight text-current">{o.name}</span>
-                            <span className="shrink-0 text-[13px] text-ink/60">{formatAddon(o.priceAddon)}</span>
-                          </div>
+                      <div className="flex items-start gap-4">
+                        {o.swatch
+                          ? <span className="grid h-[76px] w-[76px] shrink-0 place-items-center bg-[#f6f6f5]"><ButtonChip hex={o.swatch} size={40} /></span>
+                          : hasOptionArt(g, grp.key) && <span className={cx('grid h-[76px] w-[76px] shrink-0 place-items-center overflow-hidden bg-[#f6f6f5]', reason && 'opacity-40')}>
+                              <OptionArt sel={selection} groupKey={grp.key} optionId={o.id} name={o.name} className="h-full w-full" />
+                            </span>}
+                        <div className={cx('min-w-0 flex-1', (o.swatch || hasOptionArt(g, grp.key)) ? 'pt-1' : 'px-1 py-1')}>
+                          <div className="text-[15px] leading-tight text-current">{o.name}</div>
                           {o.description && <div className="mt-1 text-[13px] leading-snug text-ink/65">{o.description}</div>}
+                          <div className="mt-1.5 text-[13px] text-ink/55">{formatAddon(o.priceAddon)}</div>
                         </div>
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] empty:hidden">

@@ -34,7 +34,9 @@ The build goes into `dist/`. For a build that works from any folder or sub-path,
 
 ## Using it in the store
 
-- **Customer view by default.** Stock and Orders sit behind the **Staff** button in the top left.
+- **Sign in first.** Staff sign in with their username and password. The iPad stays signed in for 12 hours; **Sign out** is in the menu (top left).
+- **Customer view by default.** Stock, Orders and Sign out sit behind the menu icon in the top left. Stock metres on the Colour step show only while that menu is open.
+- **Option pictures.** Every collar, cuff, pocket, lapel, vent, waistband and hem choice shows a close-up drawing, in the customer's chosen cloth colour.
 - **New customer** (top right) clears the draft. Tap it twice to confirm.
 - On iPad **landscape**, a large product preview sits beside the steps. In **portrait**, a slim bar at the top shows the piece, fabric and price, and the drawings appear on the Review step.
 - The draft survives a refresh. Stock updates live across tabs on the same device.
@@ -63,9 +65,15 @@ The store logic in `src/store/` is the single place to swap for Firebase later.
 
 **Keys and secrets never go in code.** Put Firebase settings in a local `.env` file as `VITE_FIREBASE_*` variables. `.env` is git-ignored; commit only a `.env.example` with empty values.
 
-### Demo users (planned for the Firebase step)
+### Sign-in (temporary)
 
-There will be one admin and one sales demo user. Their login details are shared privately and are **not** stored in this repository.
+One staff user for now: **Manik**. The password is shared privately and is **not** written in this repository: `src/auth.ts` keeps only a SHA-256 fingerprint of it.
+
+This sign-in runs in the browser only. It keeps casual hands off the iPad but is not real security: it will be replaced by Firebase Authentication (one admin and one sales user). To add a user, add a line to `USERS` in `src/auth.ts` with the SHA-256 of `username:password` (username in lower case), for example:
+
+```bash
+printf '%s' 'name:password' | sha256sum
+```
 
 ## Project layout
 

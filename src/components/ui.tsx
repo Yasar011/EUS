@@ -32,14 +32,14 @@ export function ChoiceCard({
       onClick={disabled ? undefined : onClick}
       className={cx(
         'group relative w-full text-left transition-[border-color,color] duration-300',
-        bare ? 'flex flex-col self-start' : 'min-h-[56px] border bg-white',
+        bare ? 'flex flex-col self-start' : 'flex min-h-[56px] flex-col justify-start border bg-white',
         !bare && (selected ? 'border-ink' : 'border-rule hover:border-line'),
         disabled && 'cursor-not-allowed text-ink/35',
         className,
       )}
     >
       {children}
-      {disabled && reason && <span className="mt-1 block px-4 pb-3 text-[12px] text-ink/60">{reason}</span>}
+      {disabled && reason && <span className="mt-1 block pl-[92px] text-[12px] [block pl-[92px] text-[12px]:only-child]:pl-1 text-ink/60">{reason}</span>}
     </button>
   );
 }
