@@ -8,7 +8,9 @@ import { useMemo, useRef } from 'react';
 import { useDashMotion } from './motion';
 import { useAuth } from '../../auth';
 import { daysToDue, fmtMinutes } from '../flow';
-import { business, lastDays, people } from '../kpis';
+import { business, factoryKpis, lastDays, people } from '../kpis';
+import { DEFAULT_CALENDAR, shiftMinutes } from '../model';
+import { workdays } from '../schedule';
 import { DEPTS, DEPT_COLOUR, DEPT_NAME, REQUEST_NAME, STAGE_NAME, type Stage } from '../model';
 import { useFactory } from '../live';
 import { REQUEST_COLOUR } from './Inbox';
@@ -17,7 +19,7 @@ import { ROLE_TABS, useNav } from './Workspace';
 
 export default function Overview() {
   const user = useAuth((s) => s.user)!;
-  const { orders, jobs, events, items, workers, sam, picks, threads, reads, requests, machines } = useFactory();
+  const { orders, jobs, events, items, workers, sam, picks, threads, reads, requests, machines, lines, calendar } = useFactory();
   const go = useNav((s) => s.go);
   const now = useMemo(() => new Date(), []);
   const orderList = Object.values(orders);
@@ -25,6 +27,10 @@ export default function Overview() {
   const b = useMemo(() => business(orderList, jobList, events, Object.values(items), now), [orderList, jobList, events, items, now]);
   const team = useMemo(() => (sam ? people(Object.values(workers), jobs, events, sam, now) : []), [workers, jobs, events, sam, now]);
   const week = lastDays(now, 7);
+  const cal = calendar ?? DEFAULT_CALENDAR;
+  const sewingPeople = Object.values(lines).filter((l) => l.dept === 'sewing').reduce((s, l) => s + l.people, 0);
+  const worked = week.filter((d) => workdays(d, 1, cal)[0]?.toDateString() === d.toDateString()).length;
+  const fk = sam ? factoryKpis(jobs, events, sam, sewingPeople, shiftMinutes(cal), worked, now) : null;
   const tabs = ROLE_TABS[user.role];
 
   const stages: Stage[] = [...DEPTS, 'ready'];
@@ -67,6 +73,15 @@ export default function Overview() {
         <Stat label="Late" value={b.late} tone={b.late ? 'critical' : 'good'} note={b.late ? 'Past the promised date' : 'None'} testId="kpi-late" icon={AlertTriangle} />
         <Stat label="On time" value={b.onTimePct === null ? '—' : `${b.onTimePct}%`} note={`of ${b.finished} finished`} icon={Timer} color="#f2a600" tone={b.onTimePct !== null && b.onTimePct < 80 ? 'warning' : undefined} />
       </div>
+
+      {fk && (
+        <div className="mt-4 grid grid-cols-2 gap-4 xl:grid-cols-4" data-testid="factory-kpis">
+          <Stat label="Sewing line efficiency, 7 days" value={fk.lineEfficiency === null ? '—' : `${fk.lineEfficiency}%`} icon={Factory} color="#00b894" note="Standard minutes made ÷ operator minutes" tone={fk.lineEfficiency !== null && fk.lineEfficiency < 50 ? 'warning' : undefined} />
+          <Stat label="DHU, defects per 100 checked" value={fk.dhu === null ? '—' : fk.dhu} icon={AlertTriangle} color="#ee7fac" note={`${fk.checked} checked in QC this week`} tone={fk.dhu !== null && fk.dhu > 10 ? 'critical' : undefined} />
+          <Stat label="Right first time" value={fk.rightFirstTime === null ? '—' : `${fk.rightFirstTime}%`} icon={Timer} color="#6a4ce2" note="Passed QC without rework" />
+          <Stat label="On-time delivery" value={b.onTimePct === null ? '—' : `${b.onTimePct}%`} icon={CalendarClock} color="#f2a600" note="Target 95% or more" tone={b.onTimePct !== null && b.onTimePct < 95 ? 'warning' : 'good'} />
+        </div>
+      )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
         <Section title="Sales, last 30 days" icon={<TrendingUp className="h-4 w-4 text-[#008a17]" />} aside={inr(b.salesPerDay.reduce((s, d) => s + d.value, 0))}>

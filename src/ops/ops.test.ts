@@ -193,3 +193,20 @@ describe('local database and demo sign-in', () => {
     await expect(a.createStaff({ username: 'abc', password: '123', name: 'x', role: 'qc' })).rejects.toThrow(/6/);
   });
 });
+
+describe('factory KPIs (apparel ERP definitions)', () => {
+  it('line efficiency, DHU and right first time', async () => {
+    const { factoryKpis } = await import('./kpis');
+    const now = new Date('2026-12-15T12:00:00');
+    const at = (h: number) => new Date(now.getTime() - h * 3600000).toISOString();
+    const jobs = { A: job({ id: 'A', garment: 'shirt' }), B: job({ id: 'B', garment: 'shirt' }) };
+    const events = {
+      A: { a1: { dept: 'sewing', action: 'end', by: 's', at: at(30) }, a2: { dept: 'qc', action: 'pass', by: 'q', at: at(20) } },
+      B: { b1: { dept: 'sewing', action: 'end', by: 's', at: at(30) }, b2: { dept: 'qc', action: 'fail', to: 'sewing', by: 'q', at: at(25) }, b3: { dept: 'qc', action: 'pass', by: 'q', at: at(10) } },
+    } as never;
+    const k = factoryKpis(jobs, events, DEFAULT_SAM, 1, 360, 1, now);
+    expect(k.lineEfficiency).toBe(100); // 2 shirts x 180 standard min / (1 x 360)
+    expect(k.dhu).toBe(33.3); // 1 fail of 3 checks
+    expect(k.rightFirstTime).toBe(50); // A first time, B after rework
+  });
+});

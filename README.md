@@ -97,8 +97,8 @@ How an order moves:
 4. Each department scans the card at start and end. The minutes go to that worker, and the job moves on: pattern, cutting, sewing, finishing, QC, ready.
 5. Merchandising tells the customer and marks it handed over.
 
-The **planning** screen follows FastReact (FastReactPlan by Coats Digital):
-- **Plan board:** one row per sewing line on a date scale that can zoom from weeks to hours. Weekly offs and holidays are shaded and skipped, a red line marks now, and a ▼ marks each promised date. Each order is a strip whose length is its standard minutes divided by the line's capacity at that line's efficiency for the garment (for example, Line A: shirts 80%, jackets 60%).
+The **planning** screen follows FastReact (FastReactPlan by Coats Digital), checked against FastReact's own screenshots and product video (see `docs/apparel-erp-research.md`):
+- **Plan board:** a yellow **holding line** for orders not yet placed, one row per sewing line, a yellow subtotal row, strips labelled `0012::NAV::1`, an order panel under the board, a material view, and one row per sewing line on a date scale that can zoom from weeks to hours. Weekly offs and holidays are shaded and skipped, a red line marks now, and a ▼ marks each promised date. Each order is a strip whose length is its standard minutes divided by the line's capacity at that line's efficiency for the garment (for example, Line A: shirts 80%, jackets 60%).
 - **Strip colours** follow FastReact's board: grey is on time, pale blue is up to 5 days late, blue is more than 5 days late, yellow means material (a pre-production event) is late, and a red border means rework. Strips can also be coloured by garment or by customer.
 - **Learning curve:** the first garment after a line changes garment type runs at a lower efficiency (85% by default), and its order number turns red. Right-click a strip (or press and hold on the iPad) to switch the start-up curve on or off, move the order to another line or to the front, or take it off the plan.
 - **Material light** on every strip: green when issued, amber when in stock but not issued, red when missing.

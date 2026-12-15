@@ -11,35 +11,38 @@
 // - the working calendar (shift 9:30 to 6:30 with lunch, weekly off, holidays),
 //   line profiles and standard minutes.
 import {
-  CalendarDays, CircleAlert, Clock, GripVertical, LocateFixed, Plus, Sparkles, Trash2, TriangleAlert,
+  CalendarDays, Clock, GripVertical, LocateFixed, Plus, Search, Sparkles, Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../auth';
 import { saveAssign, saveCalendar, saveLine, saveSam } from '../actions';
 import { fmtMinutes } from '../flow';
 import {
-  DEFAULT_CALENDAR, DEPTS, DEPT_COLOUR, DEPT_NAME, garmentLabel, shiftMinutes, type Dept, type Job, type Line, type PickLine, type SamTable, type WorkCalendar,
+  DEFAULT_CALENDAR, DEPTS, DEPT_COLOUR, DEPT_NAME, garmentLabel, shiftMinutes, type Assignment, type Dept, type Job, type Line, type PickLine, type SamTable, type WorkCalendar,
 } from '../model';
 import { useFactory } from '../live';
 import {
-  autoPlan, buildPlan, calendarDays, criticalPath, deptCapacity, lineCapacity, moveJob, offsetToTime, remaining, ymd, type Bar, type Milestone,
+  autoPlan, buildPlan, calendarDays, criticalPath, deptCapacity, lineCapacity, moveJob, offsetToTime, remaining, workdayOffset, ymd, type Bar, type Milestone,
 } from '../schedule';
-import { Btn, Field, PageHead, STATUS, Section, cx, day, inputAuto, inputCls } from './kit';
+import { Btn, Field, PageHead, Section, cx, day, inputAuto, inputCls } from './kit';
 import { useDashMotion } from './motion';
 import { can, useNav } from './Workspace';
 
 type View = 'board' | 'critical' | 'calendar';
-type ColourBy = 'status' | 'garment' | 'customer';
+type ColourBy = 'status' | 'material' | 'garment' | 'customer';
 const ZOOM = { weeks: 46, days: 110, hours: 260 } as const;
-const OFF_W = 18; // px for a day off
-const STATE_FILL: Record<Bar['state'], string> = { ok: '#3f3f3f', risk: STATUS.warning, late: STATUS.critical };
 // FastReact's board colours: grey on time, pale blue up to 5 days late, blue
 // beyond, yellow when a pre-production event (here: material) is late, and a
 // red border for a problem in production (rework).
-const FR = { onTime: '#8a9097', lateLight: '#8fc1f0', late: '#2a6fc9', preprod: '#fbb315', wip: '#dc3c3d' };
+const FR = { onTime: '#9b9b9b', lateLight: '#8fc1f0', late: '#2a6fc9', preprod: '#f5d000', wip: '#dc3c3d' };
+// FastReact's material (MRP) view: the whole strip shows whether material is there.
+const MRP = { issued: '#22a722', waiting: '#f5d000', missing: '#e02424', production: '#1f4fd6' };
+const TODAY = '#7b2fbe'; // FastReact's purple "now" line
+const YELLOW = '#fff36b';
+const HATCH = 'repeating-linear-gradient(45deg, rgba(64,160,160,.55) 0 1px, transparent 1px 7px), repeating-linear-gradient(-45deg, rgba(64,160,160,.55) 0 1px, #ffffff 1px 7px)';
 const GARMENT_FILL: Record<Job['garment'], string> = { shirt: '#257de0', trouser: '#00b894', jacket: '#f47230' };
 const CUSTOMER_FILL = ['#257de0', '#f47230', '#00b894', '#6a4ce2', '#ee7fac', '#008a17', '#f2a600', '#8a5a3c'];
-const textOn = (hex: string) => (['#fbb315', '#f2a600', '#ee7fac', '#8fc1f0'].includes(hex) ? '#111111' : '#ffffff');
+const textOn = (hex: string) => (['#fbb315', '#f2a600', '#ee7fac', '#8fc1f0', '#9b9b9b', '#f5d000', '#22a722', '#ffffff'].includes(hex) ? '#111111' : '#ffffff');
 
 type Material = 'issued' | 'waiting' | 'missing';
 function material(picks: Record<string, PickLine> | undefined): Material {
@@ -87,6 +90,9 @@ function Board({ editable }: { editable: boolean }) {
   const [drag, setDrag] = useState<{ jobId: string; x: number; y: number } | null>(null);
   const [tip, setTip] = useState<{ jobId: string; x: number; y: number } | null>(null);
   const [menu, setMenu] = useState<{ jobId: string; x: number; y: number } | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [find, setFind] = useState('');
+  const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(null);
@@ -94,21 +100,23 @@ function Board({ editable }: { editable: boolean }) {
     window.addEventListener('scroll', close, true);
     return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('scroll', close, true); };
   }, [menu]);
-  const scroller = useRef<HTMLDivElement>(null);
   const today = useMemo(() => new Date(), []);
   const lineList = Object.values(lines);
   const sewing = lineList.filter((l) => l.dept === 'sewing');
   const jobList = Object.values(jobs);
   const plan = useMemo(() => (sam ? buildPlan(jobList, lineList, sam, assign, today, horizon, cal) : null), [jobList, lineList, sam, assign, today, horizon, cal]);
   const DAY_W = ZOOM[zoom];
+  const OFF = Math.round(DAY_W * 0.5);
 
-  // Calendar columns: working days full width, days off narrow and shaded.
+  // Every calendar day; days off are hatched and half width, as on FastReact's board.
   const cols = useMemo(() => {
     if (!plan) return [];
-    const all = calendarDays(plan.days[0], plan.days[plan.days.length - 1], cal);
+    const last = new Date(plan.days[plan.days.length - 1]);
+    last.setDate(last.getDate() + 1);
+    const all = calendarDays(plan.days[0], last, cal);
     let x = 0;
-    return all.map((d) => { const c = { ...d, x, w: d.work ? DAY_W : OFF_W }; x += c.w; return c; });
-  }, [plan, cal, DAY_W]);
+    return all.map((d) => { const c = { ...d, x, w: d.work ? DAY_W : OFF }; x += c.w; return c; });
+  }, [plan, cal, DAY_W, OFF]);
   const workIdx = useMemo(() => cols.filter((c) => c.work), [cols]);
   const width = cols.length ? cols[cols.length - 1].x + cols[cols.length - 1].w : 0;
   const xOf = (offset: number) => {
@@ -118,24 +126,44 @@ function Board({ editable }: { editable: boolean }) {
     if (i < 0) return offset * DAY_W;
     return workIdx[i].x + (offset - i) * DAY_W;
   };
-  useEffect(() => { scroller.current?.scrollTo({ left: 0 }); }, [zoom]);
 
   if (!sam || !plan) return <p className="text-[14px] text-ink/60">Planning settings are missing. The admin can add lines under Calendar and lines.</p>;
 
   const late = plan.bars.filter((b) => b.state === 'late').length;
-  const risk = plan.bars.filter((b) => b.state === 'risk').length;
   const learningN = plan.bars.filter((b) => b.learning).length;
   const openIds = new Set(jobList.filter((j) => j.stage !== 'ready' && j.stage !== 'delivered').map((j) => j.id));
   const customers = Array.from(new Set(plan.bars.map((b) => jobs[b.jobId].customerName))).sort();
+  const span = shiftMinutes(cal) + cal.lunchMin;
+  const startMin = Number(cal.start.split(':')[0]) * 60 + Number(cal.start.split(':')[1] || 0);
+  const nowFrac = Math.max(0, Math.min(1, ((today.getHours() * 60 + today.getMinutes()) - startMin) / span));
+  const todayCol = cols.find((c) => ymd(c.date) === ymd(today));
+  const nowX = todayCol ? todayCol.x + (todayCol.work ? nowFrac * todayCol.w : 0) : 0;
+
   const frFill = (b: Bar) => {
     const mat = material(picks[b.jobId]);
     if (mat === 'missing' || (mat === 'waiting' && b.start < 1)) return FR.preprod;
-    const late = b.ready - b.due;
-    if (late > 5) return FR.late;
-    if (late > 0) return FR.lateLight;
+    const lateBy = b.ready - b.due;
+    if (lateBy > 5) return FR.late;
+    if (lateBy > 0) return FR.lateLight;
     return FR.onTime;
   };
-  const fill = (b: Bar) => colourBy === 'status' ? frFill(b) : colourBy === 'garment' ? GARMENT_FILL[jobs[b.jobId].garment] : CUSTOMER_FILL[customers.indexOf(jobs[b.jobId].customerName) % CUSTOMER_FILL.length];
+  const matFill = (jobId: string, progress: number) => {
+    const m = material(picks[jobId]);
+    if (progress > 0) return MRP.production;
+    return m === 'issued' ? MRP.issued : m === 'waiting' ? MRP.waiting : MRP.missing;
+  };
+  const fill = (b: Bar) => colourBy === 'status' ? frFill(b) : colourBy === 'material' ? matFill(b.jobId, b.progress) : colourBy === 'garment' ? GARMENT_FILL[jobs[b.jobId].garment] : CUSTOMER_FILL[customers.indexOf(jobs[b.jobId].customerName) % CUSTOMER_FILL.length];
+  /** FastReact labels strips order::colour::split, e.g. 0012::NAV::1. */
+  const label = (j: Job) => `${j.orderId.slice(-4)}::${(j.colourName.split(' ')[0] || '').slice(0, 3).toUpperCase()}::1`;
+
+  // The holding line: orders not yet on a line, placed to finish on their promised date.
+  const holding = plan.unplanned.map((id, i) => {
+    const j = jobs[id];
+    const mins = remaining(j, 'sewing', sam) / Math.max(0.3, (sewing[0]?.efficiency ?? 70) / 100);
+    const days = mins / Math.max(1, (sewing[0]?.people ?? 1) * shiftMinutes(cal));
+    const due = Math.max(days, workdayOffsetTo(today, j.dueDate, cal));
+    return { id, j, start: Math.max(0, due - days), end: due, lane: i % 2 };
+  });
 
   function drop(jobId: string, clientX: number, clientY: number) {
     const hit = document.elementFromPoint(clientX, clientY);
@@ -144,6 +172,11 @@ function Board({ editable }: { editable: boolean }) {
       const chips = Array.from(strip.querySelectorAll<HTMLElement>('[data-chip]')).filter((c) => c.dataset.chip !== jobId);
       const index = chips.filter((c) => { const r = c.getBoundingClientRect(); return r.top + r.height / 2 < clientY - r.height || (Math.abs(r.top + r.height / 2 - clientY) <= r.height && r.left + r.width / 2 < clientX); }).length;
       void saveAssign(moveJob(assign, jobId, strip.dataset.seqline!, index, openIds));
+      return;
+    }
+    if (hit?.closest('[data-holding]') && editable) {
+      const next = { ...assign }; delete next[jobId];
+      void saveAssign(JSON.parse(JSON.stringify(next)));
       return;
     }
     const el = hit?.closest<HTMLElement>('[data-line]');
@@ -157,9 +190,9 @@ function Board({ editable }: { editable: boolean }) {
 
   const startDrag = (jobId: string) => (e: React.PointerEvent) => {
     if (e.button === 2) return; // right click opens the menu instead
-    if (!editable) { go('orders', jobs[jobId]?.orderId ?? null); return; }
-    e.preventDefault();
     e.stopPropagation();
+    if (!editable) { setSel(jobId); return; }
+    e.preventDefault();
     const start = { x: e.clientX, y: e.clientY };
     let moved = false;
     let held = false;
@@ -177,189 +210,266 @@ function Board({ editable }: { editable: boolean }) {
       setDrag(null);
       if (held) return;
       if (moved) drop(jobId, ev.clientX, ev.clientY);
-      else go('orders', jobs[jobId]?.orderId ?? null);
+      else setSel(jobId); // a tap selects; the panel below shows the order
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
+  const openMenu = (jobId: string) => (e: React.MouseEvent) => { e.preventDefault(); setTip(null); setMenu({ jobId, x: e.clientX, y: e.clientY }); };
+  const hover = (jobId: string) => ({
+    onPointerEnter: (e: React.PointerEvent) => !drag && setTip({ jobId, x: e.clientX, y: e.clientY }),
+    onPointerMove: (e: React.PointerEvent) => !drag && setTip({ jobId, x: e.clientX, y: e.clientY }),
+    onPointerLeave: () => setTip(null),
+  });
+
+  function search() {
+    const q = find.trim().toUpperCase();
+    if (!q) return;
+    const j = jobList.find((x) => x.orderId.toUpperCase().endsWith(q) || x.id.toUpperCase().includes(q) || x.customerName.toUpperCase().includes(q));
+    if (!j) return;
+    setSel(j.id);
+    const b = plan!.bars.find((x) => x.jobId === j.id) ?? holding.find((h) => h.id === j.id);
+    if (b) scroller.current?.scrollTo({ left: Math.max(0, xOf(b.start) - 120), behavior: 'smooth' });
+  }
 
   const tipBar = tip ? plan.bars.find((b) => b.jobId === tip.jobId) : undefined;
   const tipJob = tip ? jobs[tip.jobId] : undefined;
-  const months = cols.reduce<{ label: string; x: number; w: number }[]>((acc, c) => {
-    const label = c.date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-    const last = acc[acc.length - 1];
-    if (last && last.label === label) last.w += c.w; else acc.push({ label, x: c.x, w: c.w });
-    return acc;
-  }, []);
+  const selBar = sel ? plan.bars.find((b) => b.jobId === sel) : undefined;
+  const selJob = sel ? jobs[sel] : undefined;
   const hours = (() => { const s = Number(cal.start.split(':')[0]) + 1; const e = Number(cal.end.split(':')[0]); return Array.from({ length: Math.max(0, e - s + 1) }, (_, i) => s + i); })();
-  const span = shiftMinutes(cal) + cal.lunchMin;
-  const startMin = Number(cal.start.split(':')[0]) * 60 + Number(cal.start.split(':')[1] || 0);
+  const peopleTotal = sewing.reduce((s, l) => s + l.people, 0);
+  const capTotal = sewing.reduce((s, l) => s + plan.capacity[l.id], 0);
+  const ROW = 70;
+
+  const Strip = ({ b, lane }: { b: Bar; lane?: number }) => {
+    const j = jobs[b.jobId];
+    const x1 = xOf(b.start), x2 = xOf(b.end);
+    const w = Math.max(10, x2 - x1 - 1);
+    const f = fill(b);
+    const mat = material(picks[b.jobId]);
+    return (
+      <div onPointerDown={startDrag(b.jobId)} onContextMenu={openMenu(b.jobId)} onDoubleClick={() => go('orders', j.orderId)} {...hover(b.jobId)}
+        data-testid={`bar-${b.jobId}`} data-state={b.state} data-learning={b.learning || undefined}
+        className={cx('absolute z-[1] flex cursor-grab touch-none select-none items-center overflow-visible text-[11px] leading-none', drag?.jobId === b.jobId && 'opacity-40')}
+        style={{ left: x1, width: w, top: 6 + (lane ?? 0) * 22, height: 20 }}>
+        <span className="absolute inset-0 overflow-hidden border border-black/40"
+          style={{ background: f, boxShadow: j.rework ? `inset 0 0 0 2px ${FR.wip}` : sel === b.jobId ? 'inset 0 0 0 2px #111' : undefined }}>
+          {b.progress > 0 && <span className="absolute inset-y-0 left-0 bg-white/35" style={{ width: `${b.progress * 100}%` }} aria-hidden />}
+          {/* FastReact's start-up mark: a black diagonal at the start of a strip on a learning curve */}
+          {b.learning && <span className="absolute left-0 top-0 h-0 w-0 border-l-[9px] border-t-[20px] border-l-transparent border-t-black" style={{ transform: 'translateX(-1px)' }} aria-hidden />}
+          {w > 34 && (
+            <span className={cx('relative ml-1.5 truncate whitespace-nowrap font-semibold', b.learning ? 'text-[#c80000]' : textOn(f) === '#111111' ? 'text-black' : 'text-white')}
+              style={{ textShadow: textOn(f) === '#111111' ? '0 0 2px rgba(255,255,255,.8)' : undefined }}>
+              {label(j)}{w > 140 && <span className="font-normal"> · {j.customerName.split(' ')[0]}</span>}
+            </span>
+          )}
+        </span>
+        {/* Material event mark under the strip start: green done, amber waiting, red missing */}
+        <span className="absolute -bottom-[5px] left-0.5 h-[5px] w-[9px]" style={{ background: MAT[mat].c }} aria-label={MAT[mat].t} />
+      </div>
+    );
+  };
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="flex rounded-lg bg-white p-1 ring-1 ring-[#e4e2dc]" aria-label="Zoom">
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-[#e4e2dc]" data-anim="card">
+        <div className="flex rounded-lg bg-[#f3f1ec] p-0.5" aria-label="Zoom">
           {(Object.keys(ZOOM) as (keyof typeof ZOOM)[]).map((z) => (
             <button key={z} type="button" onClick={() => setZoom(z)} aria-pressed={zoom === z} data-testid={`zoom-${z}`}
-              className={cx('h-8 rounded-md px-3 text-[13px]', zoom === z ? 'bg-brand text-ink' : 'text-ink/65')}>{{ weeks: 'Weeks', days: 'Days', hours: 'Hours' }[z]}</button>
+              className={cx('h-8 rounded-md px-3 text-[13px]', zoom === z ? 'bg-white text-ink shadow-sm' : 'text-ink/65')}>{{ weeks: 'Weeks', days: 'Days', hours: 'Hours' }[z]}</button>
           ))}
         </div>
-        <select value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} className={cx(inputAuto, 'h-10 text-[13px]')} aria-label="Days shown">
+        <button type="button" className="grid h-9 w-9 place-items-center rounded-lg hover:bg-[#f3f1ec]" aria-label="Earlier" onClick={() => scroller.current?.scrollBy({ left: -DAY_W * 5, behavior: 'smooth' })}>‹</button>
+        <button type="button" className="grid h-9 w-9 place-items-center rounded-lg hover:bg-[#f3f1ec]" aria-label="Later" onClick={() => scroller.current?.scrollBy({ left: DAY_W * 5, behavior: 'smooth' })}>›</button>
+        <Btn size="sm" onClick={() => scroller.current?.scrollTo({ left: Math.max(0, nowX - 60), behavior: 'smooth' })}><LocateFixed className="h-4 w-4" />Today</Btn>
+        <select value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} className={cx(inputAuto, 'h-9 text-[13px]')} aria-label="Days shown">
           {[10, 15, 25, 40].map((n) => <option key={n} value={n}>{n} working days</option>)}
         </select>
-        <select value={colourBy} onChange={(e) => setColourBy(e.target.value as ColourBy)} className={cx(inputAuto, 'h-10 text-[13px]')} aria-label="Colour strips by" data-testid="colour-by">
-          <option value="status">Colour by status</option><option value="garment">Colour by garment</option><option value="customer">Colour by customer</option>
-        </select>
-        <Btn size="sm" onClick={() => scroller.current?.scrollTo({ left: Math.max(0, xOf(plan.days.length ? 0 : 0) - 40), behavior: 'smooth' })}><LocateFixed className="h-4 w-4" />Today</Btn>
+        <div className="flex rounded-lg bg-[#f3f1ec] p-0.5" aria-label="Strip colours">
+          {([['status', 'Status'], ['material', 'Material'], ['garment', 'Garment'], ['customer', 'Customer']] as [ColourBy, string][]).map(([k, t]) => (
+            <button key={k} type="button" onClick={() => setColourBy(k)} aria-pressed={colourBy === k} data-testid={`colour-${k}`}
+              className={cx('inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px]', colourBy === k ? 'bg-white text-ink shadow-sm' : 'text-ink/65')}>
+              {k === 'material' && <span className="flex gap-0.5">{[MRP.issued, MRP.waiting, MRP.missing].map((c) => <span key={c} className="h-2 w-2 rounded-full" style={{ background: c }} />)}</span>}{t}
+            </button>
+          ))}
+        </div>
+        <form className="flex h-9 items-center rounded-lg ring-1 ring-[#e4e2dc]" onSubmit={(e) => { e.preventDefault(); search(); }}>
+          <Search className="ml-2.5 h-4 w-4 text-ink/45" aria-hidden />
+          <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find order or customer" className="h-full w-44 bg-transparent px-2 text-[13px] outline-none" aria-label="Find an order" data-testid="plan-find" />
+        </form>
         <div className="ml-auto" />
         {editable && <Btn variant="brand" disabled={!plan.unplanned.length} onClick={() => saveAssign(autoPlan(jobList, lineList, sam, assign, today, cal))} testId="auto-plan"><Sparkles className="h-4 w-4" />Plan {plan.unplanned.length || ''} waiting</Btn>}
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-ink/70" aria-label="Key">
-        {colourBy === 'status' ? (<>
-          <span className="inline-flex items-center gap-1.5"><span className="h-3 w-5 rounded-sm" style={{ background: FR.onTime }} /><Clock className="h-3.5 w-3.5" />On time</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-3 w-5 rounded-sm" style={{ background: FR.onTime, boxShadow: `inset 0 -3px 0 ${STATUS.warning}` }} /><TriangleAlert className="h-3.5 w-3.5" />Under a day spare · {risk}</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-3 w-5 rounded-sm" style={{ background: FR.lateLight }} /><CircleAlert className="h-3.5 w-3.5" />Late up to 5 days</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-3 w-5 rounded-sm" style={{ background: FR.late }} />Late over 5 days · {late} late</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-3 w-5 rounded-sm" style={{ background: FR.preprod }} />Material late</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-3 w-5 rounded-sm" style={{ boxShadow: `inset 0 0 0 2.5px ${FR.wip}` }} />Rework</span>
-        </>) : colourBy === 'garment' ? (Object.keys(GARMENT_FILL) as Job['garment'][]).map((g) => (
-          <span key={g} className="inline-flex items-center gap-1.5"><span className="h-3 w-5 rounded-sm" style={{ background: GARMENT_FILL[g] }} />{g[0].toUpperCase() + g.slice(1)}</span>
-        )) : <span>Each customer has a colour; late and at-risk orders keep their red or amber edge.</span>}
-        <span className="inline-flex items-center gap-1.5"><span className="font-semibold text-[#dc3c3d]">0012</span>Red number = learning curve · {learningN}</span>
-        <span className="inline-flex items-center gap-1.5">{(['issued', 'waiting', 'missing'] as Material[]).map((m) => <span key={m} className="h-2.5 w-2.5 rounded-full" style={{ background: MAT[m].c }} />)}Material</span>
-        <span className="inline-flex items-center gap-1.5"><span className="text-[11px] text-ink">▼</span>Promised</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-[2px] bg-[#dc3c3d]" />Now</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 bg-[repeating-linear-gradient(135deg,#e7e5e0_0_3px,#f6f5f2_3px_6px)]" />Day off</span>
+      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-ink/70" aria-label="Key">
+        {colourBy === 'status' && (<>
+          <Key c={FR.onTime} t="On time" /><Key c={FR.lateLight} t="Late up to 5 days" /><Key c={FR.late} t={`Late over 5 days · ${late} late`} />
+          <Key c={FR.preprod} t="Material late" /><Key c="#ffffff" ring={FR.wip} t="Rework" />
+        </>)}
+        {colourBy === 'material' && (<><Key c={MRP.issued} t="Material issued" /><Key c={MRP.waiting} t="In stock, not issued" /><Key c={MRP.missing} t="Material missing" /><Key c={MRP.production} t="In production" /></>)}
+        {colourBy === 'garment' && (Object.keys(GARMENT_FILL) as Job['garment'][]).map((g) => <Key key={g} c={GARMENT_FILL[g]} t={g[0].toUpperCase() + g.slice(1)} />)}
+        {colourBy === 'customer' && <span>Each customer has a colour.</span>}
+        <span className="inline-flex items-center gap-1.5"><span className="relative h-3 w-5 border border-black/40 bg-[#9b9b9b]"><span className="absolute left-0 top-0 border-l-[5px] border-t-[11px] border-l-transparent border-t-black" /></span><b className="font-semibold text-[#c80000]">red label</b> = start-up curve · {learningN}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-3" style={{ background: MAT.issued.c }} />Material mark</span>
+        <span className="inline-flex items-center gap-1.5"><span className="text-[10px]">▼</span>Promised</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-[2px]" style={{ background: TODAY }} />Now</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-4" style={{ background: HATCH }} />Day off</span>
+        <span className="text-ink/45">Tap to select · double-tap to open · drag to move · right-click or hold for more</span>
       </div>
 
-      <div className="relative overflow-hidden rounded-xl border border-[#ebe9e4] bg-white" data-anim="card">
+      <div className="relative overflow-hidden rounded-xl border border-[#cfcdc6] bg-white" data-anim="card">
         <div className="flex">
-          {/* Frozen line column */}
-          <div className="z-10 w-[230px] shrink-0 border-r border-[#ebe9e4] bg-white">
-            <div className="h-[58px] border-b border-[#ebe9e4] px-3 py-2 text-[11px] text-ink/55">Line · capacity a day<br /><span className="text-ink/40">{cal.start}–{cal.end}, lunch {cal.lunchMin} min</span></div>
-            {sewing.map((l) => {
-              const loadAvg = Math.round(plan.load[l.id].slice(0, 5).reduce((s, m) => s + m, 0) / Math.max(1, 5 * plan.capacity[l.id]) * 100);
-              return (
-                <div key={l.id} className="h-[146px] border-b border-[#ebe9e4] px-3 py-3 last:border-0">
-                  <div className="text-[14px] font-medium text-ink">{l.name}</div>
-                  <div className="mt-0.5 text-[12px] text-ink/55">{l.people} people · {fmtMinutes(lineCapacity(l, cal))} standard a day</div>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {(Object.keys(GARMENT_FILL) as Job['garment'][]).map((g) => (
-                      <span key={g} className="rounded bg-[#f3f1ec] px-1.5 text-[11px] leading-[18px] text-ink/70">{g} {l.garmentEff?.[g] ?? l.efficiency}%</span>
-                    ))}
-                  </div>
-                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#f1efea]" title={`Next 5 days ${loadAvg}% loaded`}>
-                    <div className="h-full rounded-full" style={{ width: `${Math.min(100, loadAvg)}%`, background: loadAvg > 100 ? STATUS.critical : DEPT_COLOUR.sewing }} />
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-ink/50">Next 5 days {loadAvg}% loaded</div>
+          {/* Line names, frozen on the left */}
+          <div className="z-10 w-[220px] shrink-0 border-r border-[#cfcdc6] bg-white text-[12px]">
+            <div className="flex h-[44px] flex-col justify-center border-b border-[#cfcdc6] bg-[#f6f5f1] px-2.5">
+              <div className="font-medium text-ink">{today.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'numeric', year: '2-digit' })}</div>
+              <div className="text-[11px] text-ink/50">{cal.start}–{cal.end} · lunch {cal.lunchMin} min</div>
+            </div>
+            <div className="flex h-[54px] flex-col justify-center border-b border-[#cfcdc6] px-2.5" style={{ background: YELLOW }}>
+              <div className="font-semibold text-ink">Holding line</div>
+              <div className="text-ink/70">Not yet planned · {plan.unplanned.length}</div>
+            </div>
+            {sewing.map((l) => (
+              <div key={l.id} className="flex items-center gap-2 border-b border-[#e2e0da] px-2.5" style={{ height: ROW + 18 }}>
+                <span className="grid h-6 min-w-[26px] place-items-center rounded-sm bg-[#6c8f8f] px-1 text-[11px] font-semibold text-white" title="Orders on this line">{plan.bars.filter((b) => b.line === l.id).length}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-semibold text-[#1d4f9e]">{l.name.split(' ·')[0]}</div>
+                  <div className="truncate text-ink/60">{l.name.split(' · ')[1] ?? 'Sewing'}</div>
                 </div>
-              );
-            })}
+                <div className="text-right leading-tight">
+                  <div className="font-semibold text-[#c80000]" title="Efficiency %">{l.efficiency}</div>
+                  <div className="font-semibold text-[#1d4f9e]" title="Operators">{l.people}</div>
+                </div>
+              </div>
+            ))}
+            <div className="flex h-[36px] items-center justify-between border-b border-[#cfcdc6] px-2.5" style={{ background: YELLOW }}>
+              <span className="font-semibold text-ink">Sewing · subtotal</span>
+              <span className="font-semibold text-[#1d4f9e]">{peopleTotal}</span>
+            </div>
           </div>
-          {/* Scrolling time area */}
+
+          {/* The board */}
           <div className="flex-1 overflow-x-auto" ref={scroller} data-testid="board">
             <div style={{ width }} className="relative">
-              <div className="relative h-[22px] border-b border-[#f1efea] text-[11px] font-medium text-ink/70">
-                {months.map((m) => <div key={m.label} className="absolute top-0 truncate px-2 leading-[22px]" style={{ left: m.x, width: m.w }}>{m.label}</div>)}
-              </div>
-              <div className="relative h-[36px] border-b border-[#ebe9e4] text-[11px]">
-                {cols.map((c) => (
-                  <div key={ymd(c.date)} className={cx('absolute top-0 h-full border-l border-[#f1efea] px-1', !c.work && 'bg-[repeating-linear-gradient(135deg,#e7e5e0_0_3px,#f6f5f2_3px_6px)]', ymd(c.date) === ymd(today) && 'bg-[#fff6d6]')}
-                    style={{ left: c.x, width: c.w }} title={c.name}>
-                    {c.work ? (
-                      <>
-                        <div className="text-ink/75">{c.date.toLocaleDateString('en-IN', { weekday: zoom === 'weeks' ? 'narrow' : 'short' })} {c.date.getDate()}</div>
-                        {zoom === 'hours' && (
-                          <div className="relative h-3 text-[9px] text-ink/45">
-                            {hours.map((h) => <span key={h} className="absolute" style={{ left: ((h * 60 - startMin) / span) * DAY_W - 6 }}>{h > 12 ? h - 12 : h}{h >= 12 ? 'p' : 'a'}</span>)}
-                          </div>
-                        )}
-                      </>
-                    ) : null}
+              {/* Week labels on Mondays and day letters, as FastReact */}
+              <div className="relative h-[22px] border-b border-[#e2e0da] bg-[#f6f5f1] text-[11px] font-semibold">
+                {cols.filter((c) => c.date.getDay() === 1 || c === cols[0]).map((c) => (
+                  <div key={`w${ymd(c.date)}`} className="absolute top-0 h-full border-l border-[#c80000]/60 pl-1 leading-[22px] text-ink" style={{ left: c.x }}>
+                    {c.date.getDate()}/{c.date.getMonth() + 1}/{String(c.date.getFullYear()).slice(2)}
                   </div>
                 ))}
               </div>
+              <div className="relative h-[22px] border-b border-[#cfcdc6] bg-[#f6f5f1] text-[11px]">
+                {cols.map((c) => (
+                  <div key={ymd(c.date)} className={cx('absolute top-0 h-full border-l border-[#e2e0da] text-center leading-[22px]', !c.work ? 'text-[#c80000]' : 'text-ink/75', ymd(c.date) === ymd(today) && 'bg-[#ece4ff] font-semibold')}
+                    style={{ left: c.x, width: c.w }} title={c.name ?? c.date.toDateString()}>
+                    {c.w >= 22 ? ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][c.date.getDay()] : ''}{zoom !== 'weeks' && c.work ? ` ${c.date.getDate()}` : ''}
+                  </div>
+                ))}
+                {zoom === 'hours' && workIdx.map((c) => hours.map((h) => <span key={`${ymd(c.date)}h${h}`} className="absolute bottom-0 text-[9px] text-ink/40" style={{ left: c.x + ((h * 60 - startMin) / span) * DAY_W - 5 }}>{h > 12 ? h - 12 : h}</span>))}
+              </div>
+
+              {/* Holding line */}
+              <div className="relative h-[54px] border-b border-[#cfcdc6]" style={{ background: '#fffbe0' }} data-holding data-testid="holding-line">
+                <Grid cols={cols} />
+                {holding.map((h) => (
+                  <div key={h.id} onPointerDown={startDrag(h.id)} onContextMenu={openMenu(h.id)} onDoubleClick={() => go('orders', h.j.orderId)} data-testid={`holding-${h.id}`}
+                    className={cx('absolute z-[1] flex cursor-grab touch-none select-none items-center overflow-hidden border border-black/40 text-[11px] font-semibold', drag?.jobId === h.id && 'opacity-40', sel === h.id && 'ring-2 ring-black')}
+                    style={{ left: xOf(h.start), width: Math.max(14, xOf(h.end) - xOf(h.start)), top: 6 + h.lane * 22, height: 20, background: '#ffffff' }}>
+                    <span className="ml-1 truncate">{label(h.j)}</span>
+                  </div>
+                ))}
+                <span className="pointer-events-none absolute inset-y-0 z-[3] w-[2px]" style={{ left: nowX, background: TODAY }} aria-hidden />
+              </div>
+
               {sewing.map((l) => {
                 const bars = plan.bars.filter((b) => b.line === l.id);
                 const cap = plan.capacity[l.id];
                 return (
-                  <div key={l.id} className="relative h-[146px] border-b border-[#ebe9e4] last:border-0">
-                    <div className="absolute inset-x-0 top-0 h-[96px]" data-line={l.id} data-testid={`line-${l.id}`}>
-                      {cols.map((c) => (
-                        <div key={ymd(c.date)} className={cx('absolute inset-y-0 border-l border-[#f4f2ee]', !c.work && 'z-[2] bg-[repeating-linear-gradient(135deg,rgba(225,222,215,.85)_0_3px,rgba(246,245,242,.85)_3px_6px)]')} style={{ left: c.x, width: c.w }} />
+                  <div key={l.id} className="relative border-b border-[#e2e0da]" style={{ height: ROW + 18 }}>
+                    <div className="absolute inset-x-0 top-0" style={{ height: ROW - 18 }} data-line={l.id} data-testid={`line-${l.id}`}>
+                      <Grid cols={cols} />
+                      {zoom === 'hours' && workIdx.map((c) => hours.map((h) => <div key={`${ymd(c.date)}-${h}`} className="absolute inset-y-0 border-l border-dashed border-[#efede8]" style={{ left: c.x + ((h * 60 - startMin) / span) * DAY_W }} />))}
+                      {bars.map((b, i) => <Strip key={b.jobId} b={b} lane={i % 2} />)}
+                      {bars.map((b, i) => b.due >= 0 && b.due <= plan.days.length && (
+                        <span key={`d-${b.jobId}`} className="pointer-events-none absolute z-[3] -translate-x-1/2 text-[9px] leading-none" style={{ left: xOf(b.due), top: (i % 2) * 22 - 1, color: b.state === 'late' ? '#c80000' : '#111' }} aria-hidden>▼</span>
                       ))}
-                      {zoom === 'hours' && workIdx.map((c) => hours.map((h) => <div key={`${ymd(c.date)}-${h}`} className="absolute inset-y-0 border-l border-dashed border-[#f1efea]" style={{ left: c.x + ((h * 60 - startMin) / span) * DAY_W }} />))}
-                      {bars.map((b, i) => {
-                        const j = jobs[b.jobId];
-                        const x1 = xOf(b.start), x2 = xOf(b.end);
-                        const w = Math.max(8, x2 - x1 - 2);
-                        const f = fill(b);
-                        const mat = material(picks[b.jobId]);
-                        const top = i % 2 ? 50 : 10;
+                      <span className="pointer-events-none absolute inset-y-0 z-[3] w-[2px]" style={{ left: nowX, background: TODAY }} aria-hidden />
+                    </div>
+                    {/* Operators and load per day, like FastReact's numbers under each line */}
+                    <div className="absolute inset-x-0 flex text-[10px]" style={{ top: ROW - 18, height: 18 }}>
+                      {cols.map((c) => {
+                        const d = workIdx.indexOf(c);
+                        const pct = d >= 0 ? Math.round(((plan.load[l.id][d] ?? 0) / (cap || 1)) * 100) : 0;
                         return (
-                          <div key={b.jobId} onPointerDown={startDrag(b.jobId)} onContextMenu={(e) => { e.preventDefault(); setTip(null); setMenu({ jobId: b.jobId, x: e.clientX, y: e.clientY }); }} data-testid={`bar-${b.jobId}`} data-state={b.state} data-learning={b.learning || undefined}
-                            onPointerEnter={(e) => !drag && setTip({ jobId: b.jobId, x: e.clientX, y: e.clientY })} onPointerMove={(e) => !drag && setTip({ jobId: b.jobId, x: e.clientX, y: e.clientY })} onPointerLeave={() => setTip(null)}
-                            className={cx('absolute z-[1] flex cursor-grab touch-none select-none items-center overflow-hidden rounded-[4px] text-[11px] leading-tight shadow-[0_1px_2px_rgba(0,0,0,.15)]', drag?.jobId === b.jobId && 'opacity-40')}
-                            style={{ left: x1 + 1, width: w, top, height: 34, background: f, color: textOn(f),
-                              boxShadow: j.rework ? `inset 0 0 0 2.5px ${FR.wip}` : colourBy !== 'status' && b.state !== 'ok' ? `inset 0 -3px 0 ${STATE_FILL[b.state]}` : colourBy === 'status' && b.state === 'risk' ? `inset 0 -3px 0 ${STATUS.warning}` : undefined }}>
-                            {b.progress > 0 && <span className="absolute inset-y-0 left-0 bg-white/30" style={{ width: `${b.progress * 100}%` }} aria-hidden />}
-                            <span className="relative ml-1 h-2 w-2 shrink-0 rounded-full ring-1 ring-white/70" style={{ background: MAT[mat].c }} aria-label={MAT[mat].t} />
-                            {w > 44 && (
-                              <span className="relative truncate px-1.5">
-                                <b className={cx('font-semibold', b.learning && '!text-[#ffd9d9] underline decoration-[#dc3c3d] decoration-2')} style={b.learning && textOn(f) === '#111111' ? { color: '#c22f30' } : undefined}>{j.orderId.slice(-4)}</b>
-                                {w > 90 && <> {j.customerName.split(' ')[0]}</>}
-                                {w > 150 && <span className="opacity-80"> · {j.garment}</span>}
-                              </span>
-                            )}
+                          <div key={ymd(c.date)} className="absolute inset-y-0 flex items-center justify-center border-l border-[#efede8] tabular-nums"
+                            style={{ left: c.x, width: c.w, background: !c.work ? HATCH : pct > 100 ? '#ffd6d6' : pct >= 85 ? '#d9e8d9' : pct ? '#eef3ee' : undefined, color: pct > 100 ? '#c80000' : '#1d4f9e' }}
+                            title={c.work ? `${l.people} operators · ${pct}% loaded (${fmtMinutes(plan.load[l.id][d] ?? 0)} of ${fmtMinutes(cap)})` : c.name}>
+                            {c.work ? (zoom === 'weeks' ? l.people : <>{l.people}{pct ? <span className="ml-1 text-ink/50">{pct}%</span> : null}</>) : ''}
                           </div>
                         );
                       })}
-                      {bars.map((b, i) => b.due >= 0 && b.due <= plan.days.length && (
-                        <span key={`d-${b.jobId}`} className="pointer-events-none absolute z-[3] -translate-x-1/2 text-[10px] leading-none" style={{ left: xOf(b.due), top: (i % 2 ? 50 : 10) - 9, color: b.state === 'late' ? STATUS.critical : '#3f3f3f' }} aria-hidden>▼</span>
-                      ))}
-                      <span className="pointer-events-none absolute inset-y-0 z-[3] w-[2px] bg-[#dc3c3d]" style={{ left: xOf(plan.bars.length ? 0 : 0) + (cols.find((c) => ymd(c.date) === ymd(today))?.work ? (DAY_W * (Math.max(0, Math.min(1, ((today.getHours() * 60 + today.getMinutes()) - startMin) / span)))) : 0) }} aria-hidden />
                     </div>
-                    {/* Line load per day */}
-                    <div className="absolute inset-x-0 top-[96px] h-[20px] border-t border-[#f1efea]">
-                      {workIdx.map((c, d) => {
-                        const pct = Math.round(((plan.load[l.id][d] ?? 0) / (cap || 1)) * 100);
-                        return (
-                          <div key={ymd(c.date)} className="absolute inset-y-0 flex items-center justify-center text-[10px] tabular-nums"
-                            style={{ left: c.x, width: c.w, background: pct > 100 ? '#fdeeee' : pct ? `rgba(0,184,148,${Math.min(0.55, pct / 180)})` : 'transparent', color: pct > 100 ? '#9b2c1f' : pct > 70 ? '#ffffff' : '#5f5f5f' }}
-                            title={`${fmtMinutes(plan.load[l.id][d] ?? 0)} of ${fmtMinutes(cap)}`}>{pct ? `${pct}%` : ''}</div>
-                        );
-                      })}
-                    </div>
-                    {/* Running order */}
-                    <div className="absolute inset-x-0 top-[116px] flex h-[30px] items-center gap-1 overflow-hidden border-t border-[#f1efea] px-2" data-seqline={l.id} data-testid={`seq-${l.id}`}>
+                    {/* Running order (drag to change the sequence) */}
+                    <div className="absolute inset-x-0 flex h-[18px] items-center gap-1 overflow-hidden px-1" style={{ top: ROW }} data-seqline={l.id} data-testid={`seq-${l.id}`}>
                       {bars.map((b, i) => (
-                        <button key={b.jobId} type="button" data-chip={b.jobId} onPointerDown={startDrag(b.jobId)} onContextMenu={(e) => { e.preventDefault(); setMenu({ jobId: b.jobId, x: e.clientX, y: e.clientY }); }} data-testid={`chip-${b.jobId}`}
-                          className={cx('inline-flex h-6 shrink-0 touch-none select-none items-center gap-1 rounded border border-[#e4e2dc] bg-white pl-0 pr-2 text-[11px] text-ink', editable && 'cursor-grab', drag?.jobId === b.jobId && 'opacity-40')}>
-                          <span className="h-full w-1 rounded-l" style={{ background: fill(b) }} aria-hidden />
-                          <span className="text-ink/45">{i + 1}</span>
-                          <span className={cx('tabular-nums', b.learning && 'font-semibold text-[#c22f30]')}>{jobs[b.jobId].orderId.slice(-4)}</span>
-                          <span>{jobs[b.jobId].customerName.split(' ')[0]}</span>
+                        <button key={b.jobId} type="button" data-chip={b.jobId} onPointerDown={startDrag(b.jobId)} onContextMenu={openMenu(b.jobId)} data-testid={`chip-${b.jobId}`}
+                          className={cx('inline-flex h-4 shrink-0 touch-none select-none items-center gap-1 border border-[#d4d2cb] bg-white px-1 text-[10px]', drag?.jobId === b.jobId && 'opacity-40')}>
+                          <span className="text-ink/45">{i + 1}</span><span className={cx('font-semibold', b.learning && 'text-[#c80000]')}>{jobs[b.jobId].orderId.slice(-4)}</span>
                         </button>
                       ))}
-                      {!bars.length && <span className="text-[11px] text-ink/45">Empty. Drag an order here.</span>}
                     </div>
                   </div>
                 );
               })}
+
+              {/* Subtotal */}
+              <div className="relative h-[36px] border-b border-[#cfcdc6]" style={{ background: '#fffbe0' }}>
+                {cols.map((c) => {
+                  const d = workIdx.indexOf(c);
+                  const used = d >= 0 ? sewing.reduce((s, l) => s + (plan.load[l.id][d] ?? 0), 0) : 0;
+                  const pct = capTotal ? Math.round((used / capTotal) * 100) : 0;
+                  return (
+                    <div key={ymd(c.date)} className="absolute inset-y-0 flex flex-col items-center justify-center border-l border-[#e9e2b8] text-[10px] font-semibold tabular-nums leading-tight"
+                      style={{ left: c.x, width: c.w, background: !c.work ? HATCH : undefined }}>
+                      {c.work && <><span className="text-[#1d4f9e]">{peopleTotal}</span>{zoom !== 'weeks' && <span className={pct > 100 ? 'text-[#c80000]' : 'text-ink/55'}>{pct}%</span>}</>}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
       </div>
 
+      {/* Order information panel, as at the foot of FastReact's board */}
+      <div className="mt-3 rounded-xl border border-[#cfcdc6] bg-white p-3 text-[13px]" data-testid="order-panel">
+        {selJob ? (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div><div className="text-[11px] text-ink/50">Order</div><div className="font-semibold">{selJob.orderId} <span className="font-normal text-ink/60">{label(selJob)}</span></div></div>
+            <div><div className="text-[11px] text-ink/50">Customer</div>{selJob.customerName}</div>
+            <div><div className="text-[11px] text-ink/50">Garment</div>{garmentLabel(selJob)} · {selJob.colourName}</div>
+            <div><div className="text-[11px] text-ink/50">Line</div>{selBar ? sewing.find((l) => l.id === selBar.line)?.name.split(' ·')[0] : 'Holding line'}</div>
+            {selBar && <div><div className="text-[11px] text-ink/50">Sewing</div>{offsetToTime(selBar.start, plan.days, cal).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} → {offsetToTime(selBar.end, plan.days, cal).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</div>}
+            {selBar && <div><div className="text-[11px] text-ink/50">Efficiency</div>{selBar.eff}%{selBar.learning ? ' · start-up' : ''}</div>}
+            <div><div className="text-[11px] text-ink/50">Promised</div><span className={selBar?.state === 'late' ? 'font-semibold text-[#c80000]' : ''}>{day(selJob.dueDate)}</span></div>
+            <div><div className="text-[11px] text-ink/50">Material</div><span style={{ color: MAT[material(picks[selJob.id])].c === '#fbb315' ? '#8a6100' : MAT[material(picks[selJob.id])].c }}>{MAT[material(picks[selJob.id])].t}</span></div>
+            <div className="ml-auto flex gap-2">
+              <Btn size="sm" onClick={() => go('orders', selJob.orderId)} testId="panel-open">Open order</Btn>
+              <Btn size="sm" variant="text" onClick={() => setSel(null)}>Clear</Btn>
+            </div>
+          </div>
+        ) : <span className="text-ink/50">Tap a strip to see the order here.</span>}
+      </div>
+
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <Section title={`Order book: not yet planned · ${plan.unplanned.length}`} aside={editable ? 'Drag onto a line, or Plan waiting' : undefined}>
+        <Section title={`Order book · ${plan.unplanned.length} not yet planned`} aside={editable ? 'Drag onto a line, or Plan waiting' : undefined}>
           <ul className="space-y-2" data-testid="unplanned">
             {plan.unplanned.map((id) => {
               const j = jobs[id];
               const mat = material(picks[id]);
               return (
-                <li key={id} onPointerDown={startDrag(id)} className="flex cursor-grab touch-none select-none items-center gap-3 rounded-lg border border-[#ebe9e4] px-3 py-2.5 text-[14px]" data-testid={`unplanned-${id}`}>
+                <li key={id} onPointerDown={startDrag(id)} onContextMenu={openMenu(id)} className="flex cursor-grab touch-none select-none items-center gap-3 rounded-lg border border-[#ebe9e4] px-3 py-2.5 text-[14px]" data-testid={`unplanned-${id}`}>
                   <GripVertical className="h-4 w-4 text-ink/40" aria-hidden />
                   <span className="h-2.5 w-2.5 rounded-full" style={{ background: MAT[mat].c }} title={MAT[mat].t} />
                   <span className="tabular-nums">{id}</span>
@@ -376,48 +486,42 @@ function Board({ editable }: { editable: boolean }) {
         </Section>
       </div>
 
-      {tip && tipBar && tipJob && !drag && (
-        <div className="pointer-events-none fixed z-50 w-[280px] rounded-xl border border-[#ebe9e4] bg-white p-3 text-[12px] shadow-xl" style={{ left: Math.min(tip.x + 14, window.innerWidth - 300), top: Math.min(tip.y + 14, window.innerHeight - 230) }} data-testid="bar-tip">
-          <div className="flex items-center justify-between gap-2"><b className="text-[14px] font-semibold text-ink">{tipJob.orderId}</b><span style={{ color: STATE_FILL[tipBar.state] === '#3f3f3f' ? '#0a7d1d' : STATE_FILL[tipBar.state] }}>{{ ok: 'On track', risk: 'At risk', late: 'Late' }[tipBar.state]}</span></div>
-          <div className="mt-0.5 text-ink/70">{tipJob.customerName} · {garmentLabel(tipJob)} · {tipJob.colourName}</div>
-          <dl className="mt-2 grid grid-cols-[92px_1fr] gap-y-1 text-ink/80">
-            <dt className="text-ink/50">Sewing left</dt><dd>{fmtMinutes(tipBar.minutes)} standard</dd>
-            <dt className="text-ink/50">Efficiency</dt><dd>{tipBar.eff}%{tipBar.learning ? ' · learning curve' : ''}</dd>
-            <dt className="text-ink/50">Start</dt><dd>{offsetToTime(tipBar.start, plan.days, cal).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</dd>
-            <dt className="text-ink/50">Sewn by</dt><dd>{offsetToTime(tipBar.end, plan.days, cal).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</dd>
-            <dt className="text-ink/50">Ready</dt><dd>{day(offsetToTime(tipBar.ready, plan.days, cal))}</dd>
-            <dt className="text-ink/50">Promised</dt><dd>{day(tipJob.dueDate)}</dd>
-            <dt className="text-ink/50">Material</dt><dd style={{ color: MAT[material(picks[tipJob.id])].c === '#fbb315' ? '#8a6100' : MAT[material(picks[tipJob.id])].c }}>{MAT[material(picks[tipJob.id])].t}</dd>
-          </dl>
-          <div className="mt-2 text-ink/45">Tap to open the order; drag to move it.</div>
+      {tip && tipBar && tipJob && !drag && !menu && (
+        <div className="pointer-events-none fixed z-50 w-[270px] rounded-lg border border-[#cfcdc6] bg-[#fffef5] p-2.5 text-[12px] shadow-xl" style={{ left: Math.min(tip.x + 14, window.innerWidth - 290), top: Math.min(tip.y + 14, window.innerHeight - 200) }} data-testid="bar-tip">
+          <div className="font-semibold text-ink">{tipJob.orderId} · {label(tipJob)}</div>
+          <div className="text-ink/70">{tipJob.customerName} · {garmentLabel(tipJob)}</div>
+          <div className="mt-1 text-ink/80">{fmtMinutes(tipBar.minutes)} standard · {tipBar.eff}%{tipBar.learning ? ' (start-up)' : ''}</div>
+          <div className="text-ink/80">{offsetToTime(tipBar.start, plan.days, cal).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} → {offsetToTime(tipBar.end, plan.days, cal).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</div>
+          <div className={tipBar.state === 'late' ? 'font-semibold text-[#c80000]' : 'text-ink/80'}>Ready {day(offsetToTime(tipBar.ready, plan.days, cal))} · promised {day(tipJob.dueDate)}</div>
         </div>
       )}
       {menu && jobs[menu.jobId] && (
-        <div role="menu" className="fixed z-50 w-[240px] overflow-hidden rounded-xl border border-[#ebe9e4] bg-white py-1.5 text-[13px] shadow-xl" style={{ left: Math.min(menu.x, window.innerWidth - 250), top: Math.min(menu.y, window.innerHeight - 320) }}
+        <div role="menu" className="fixed z-50 w-[240px] overflow-hidden rounded-lg border border-[#cfcdc6] bg-white py-1 text-[13px] shadow-xl" style={{ left: Math.min(menu.x, window.innerWidth - 250), top: Math.min(menu.y, window.innerHeight - 320) }}
           onPointerDown={(e) => e.stopPropagation()} data-testid="bar-menu">
-          <div className="px-3 pb-1.5 pt-1 text-[12px] text-ink/55">{menu.jobId} · {jobs[menu.jobId].customerName.split(' ')[0]}</div>
+          <div className="border-b border-[#efede8] px-3 pb-1.5 pt-1 text-[12px] text-ink/55">{menu.jobId} · {jobs[menu.jobId].customerName.split(' ')[0]}</div>
           {(() => {
             const id = menu.jobId;
             const a = assign[id];
-            const item = (label: string, onClick: () => void, testId: string, disabled = false) => (
-              <button key={testId} type="button" role="menuitem" disabled={disabled} data-testid={testId} onClick={() => { setMenu(null); onClick(); }}
-                className="block w-full px-3 py-2 text-left hover:bg-[#f6f5f2] disabled:text-ink/35">{label}</button>
+            const item = (text: string, onClick: () => void, testId: string) => (
+              <button key={testId} type="button" role="menuitem" data-testid={testId} onClick={() => { setMenu(null); onClick(); }}
+                className="block w-full px-3 py-1.5 text-left hover:bg-[#eef3fb]">{text}</button>
             );
-            const set = (patch: Partial<NonNullable<typeof a>> | null) => {
+            const set = (patch: Partial<Assignment> | null) => {
               const next = { ...assign };
               if (patch === null) delete next[id]; else next[id] = { ...(a ?? { line: sewing[0].id, seq: 999 }), ...patch };
               void saveAssign(JSON.parse(JSON.stringify(next)));
             };
             return [
+              item('Order details', () => setSel(id), 'menu-select'),
               item('Open the order', () => go('orders', jobs[id].orderId), 'menu-open'),
               ...(editable ? [
                 ...sewing.filter((l) => l.id !== a?.line).map((l) => item(`Move to ${l.name.split(' ·')[0]}`, () => void saveAssign(moveJob(assign, id, l.id, 999, openIds)), `menu-move-${l.id}`)),
-                ...(a ? [item('Move to the front of its line', () => void saveAssign(moveJob(assign, id, a.line, 0, openIds)), 'menu-front')] : []),
                 ...(a ? [
+                  item('Move to the front of its line', () => void saveAssign(moveJob(assign, id, a.line, 0, openIds)), 'menu-front'),
                   item(a.startup === true ? '✓ Start-up curve on' : 'Start-up curve on', () => set({ startup: true }), 'menu-startup-on'),
                   item(a.startup === false ? '✓ Start-up curve off' : 'Start-up curve off', () => set({ startup: false }), 'menu-startup-off'),
                   item(a.startup === undefined ? '✓ Start-up curve automatic' : 'Start-up curve automatic', () => { const next = { ...assign, [id]: { line: a.line, seq: a.seq } }; void saveAssign(next); }, 'menu-startup-auto'),
-                  item('Take off the plan', () => set(null), 'menu-unplan'),
+                  item('Back to the holding line', () => set(null), 'menu-unplan'),
                 ] : []),
               ] : []),
             ];
@@ -427,6 +531,26 @@ function Board({ editable }: { editable: boolean }) {
       {drag && <div className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 rounded-md bg-ink px-3 py-1.5 text-[12px] text-white shadow-lg" style={{ left: drag.x, top: drag.y }}>{drag.jobId}</div>}
     </>
   );
+}
+
+function Key({ c, t, ring }: { c: string; t: string; ring?: string }) {
+  return <span className="inline-flex items-center gap-1.5"><span className="h-3 w-5 border border-black/30" style={{ background: c, boxShadow: ring ? `inset 0 0 0 2px ${ring}` : undefined }} />{t}</span>;
+}
+
+/** Day columns with days off cross-hatched. */
+function Grid({ cols }: { cols: { date: Date; work: boolean; x: number; w: number }[] }) {
+  return (
+    <>
+      {cols.map((c) => (
+        <div key={ymd(c.date)} className={cx('absolute inset-y-0 border-l', c.date.getDay() === 1 ? 'border-[#c80000]/35' : 'border-[#efede8]', !c.work && 'z-[2]')}
+          style={{ left: c.x, width: c.w, background: !c.work ? HATCH : undefined, opacity: !c.work ? 0.85 : undefined }} />
+      ))}
+    </>
+  );
+}
+
+function workdayOffsetTo(today: Date, date: string, cal: WorkCalendar): number {
+  return workdayOffset(today, new Date(`${date}T00:00:00`), cal);
 }
 
 function DeptLoad({ jobs, lines, sam, cal }: { jobs: Job[]; lines: Line[]; sam: SamTable; cal: WorkCalendar }) {
@@ -452,61 +576,148 @@ function DeptLoad({ jobs, lines, sam, cal }: { jobs: Job[]; lines: Line[]; sam: 
   );
 }
 
-// ── Critical path board ───────────────────────────────────────────
+// ── Pre-production plan / critical path (FastReact layout) ────────
 
 const MS_STYLE: Record<Milestone['state'], { bg: string; fg: string; t: string }> = {
   done: { bg: '#e4f6e7', fg: '#0a6b1a', t: 'Done' }, doneLate: { bg: '#fde3e3', fg: '#a12626', t: 'Done late' },
   overdue: { bg: '#dc3c3d', fg: '#ffffff', t: 'Overdue' }, soon: { bg: '#fff1c2', fg: '#7a5a00', t: 'Due soon' }, later: { bg: '#f3f2ef', fg: '#6b6b6b', t: 'Planned' },
 };
+/** Who is responsible for each event (FastReact's "Exec"). */
+const EXEC: Record<Milestone['key'], string> = {
+  fabric: 'Inventory', pattern: 'Pattern room', cutting: 'Cutting', sewing: 'Sewing', finishing: 'Finishing', qc: 'Quality check', delivery: 'Merchandising',
+};
+const SQUARE: Record<Milestone['state'], string> = { overdue: '#e0331f', soon: '#f7883a', later: '#ffffff', done: '#2fa84f', doneLate: '#7a2020' };
+const DAY_MS = 86400000;
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
 function CriticalBoard() {
-  const { jobs, events, lines, sam, picks, calendar } = useFactory();
+  const { jobs, events, lines, sam, picks, calendar, assign } = useFactory();
   const go = useNav((s) => s.go);
   const cal = calendar ?? DEFAULT_CALENDAR;
   const now = useMemo(() => new Date(), []);
-  if (!sam) return null;
-  const open = Object.values(jobs).filter((j) => j.stage !== 'delivered').sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  const rows = open.map((j) => {
+  const [group, setGroup] = useState<'exec' | 'order'>('exec');
+  const [show, setShow] = useState<'incomplete' | 'all'>('incomplete');
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const plan = useMemo(() => (sam ? buildPlan(Object.values(jobs), Object.values(lines), sam, assign, now, 40, cal) : null), [jobs, lines, sam, assign, now, cal]);
+  if (!sam || !plan) return null;
+  const today = startOfDay(now);
+  const live = Object.values(jobs).filter((j) => j.stage !== 'delivered');
+
+  // Every event of every open order, with its target, expected and done dates.
+  const rows = live.flatMap((j) => {
     const evs = Object.values(events[j.id] ?? {}).sort((a, b) => a.at.localeCompare(b.at));
     const fabric = Object.values(picks[j.id] ?? {}).find((p) => p.code.startsWith('FAB-'))?.takenAt;
-    const cp = criticalPath(j, evs, Object.values(lines), sam, now, fabric, cal);
-    // Days in hand: until the next step that is not done yet (negative = overdue).
-    const next = cp.find((m) => !m.actual);
-    const inHand = next ? Math.round((new Date(next.planned.getFullYear(), next.planned.getMonth(), next.planned.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000) : null;
-    return { j, cp, next, inHand };
-  }).sort((a, b) => (a.inHand ?? 999) - (b.inHand ?? 999));
-  const heads = rows[0]?.cp.map((m) => m.label) ?? ['Fabric issued', 'Pattern made', 'Cut', 'Sewn', 'Finished', 'Passed QC', 'Delivered'];
+    const bar = plan.bars.find((b) => b.jobId === j.id);
+    return criticalPath(j, evs, Object.values(lines), sam, now, fabric, cal).map((m) => {
+      let expected: Date | undefined;
+      if (!m.actual) {
+        if (m.key === 'sewing' && bar) expected = startOfDay(offsetToTime(bar.end, plan.days, cal));
+        else expected = m.planned < today ? today : m.planned;
+      }
+      const days = m.actual ? Math.round((startOfDay(m.actual).getTime() - startOfDay(m.planned).getTime()) / DAY_MS) * -1 : Math.round((startOfDay(m.planned).getTime() - today.getTime()) / DAY_MS);
+      return { j, m, exec: EXEC[m.key], expected, days };
+    });
+  }).filter((r) => (show === 'all' ? true : !r.m.actual))
+    .sort((a, b) => a.m.planned.getTime() - b.m.planned.getTime());
+
+  // Time scale: two weeks back to five weeks ahead.
+  const from = new Date(today.getTime() - 14 * DAY_MS);
+  const to = new Date(today.getTime() + 35 * DAY_MS);
+  const PX = 8;
+  const W = Math.round((to.getTime() - from.getTime()) / DAY_MS) * PX;
+  const xOfDate = (d: Date) => Math.max(0, Math.min(W, Math.round((startOfDay(d).getTime() - from.getTime()) / DAY_MS) * PX));
+  const weeks: Date[] = [];
+  for (let d = new Date(from); d <= to; d = new Date(d.getTime() + DAY_MS)) if (d.getDay() === 1) weeks.push(new Date(d));
+
+  const groups = group === 'exec'
+    ? Object.values(EXEC).map((e) => ({ key: e, title: e, rows: rows.filter((r) => r.exec === e) })).filter((g) => g.rows.length)
+    : live.sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map((j) => ({ key: j.id, title: `${j.orderId} · ${j.customerName.split(' ')[0]} · ${j.garment}`, rows: rows.filter((r) => r.j.id === j.id) })).filter((g) => g.rows.length);
+  const overdueN = rows.filter((r) => r.m.state === 'overdue').length;
+
   return (
-    <Section title={`Critical path · ${open.length} open orders`} aside="Most urgent first. Days in hand to the next step; red is overdue.">
-      <div className="mb-3 flex flex-wrap gap-3 text-[12px]">
-        {(Object.keys(MS_STYLE) as Milestone['state'][]).map((k) => <span key={k} className="inline-flex items-center gap-1.5"><span className="h-3 w-5 rounded-sm" style={{ background: MS_STYLE[k].bg, outline: k === 'later' ? '1px solid #e4e2dc' : undefined }} />{MS_STYLE[k].t}</span>)}
+    <div data-anim="card" className="overflow-hidden rounded-xl border border-[#cfcdc6] bg-white">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#cfcdc6] bg-[#f6f5f1] p-2 text-[13px]">
+        <span className="px-1 font-semibold text-ink">Pre-production plan</span>
+        <select value={group} onChange={(e) => setGroup(e.target.value as 'exec' | 'order')} className={cx(inputAuto, 'h-9 text-[13px]')} aria-label="Group by" data-testid="cp-group">
+          <option value="exec">By responsible, target date</option><option value="order">By order</option>
+        </select>
+        <select value={show} onChange={(e) => setShow(e.target.value as 'incomplete' | 'all')} className={cx(inputAuto, 'h-9 text-[13px]')} aria-label="Events shown" data-testid="cp-show">
+          <option value="incomplete">All incomplete events</option><option value="all">All events</option>
+        </select>
+        <span className="ml-2 text-ink/60">Update date {today.toLocaleDateString('en-IN')}</span>
+        <span className="ml-auto flex items-center gap-3 pr-1 text-[12px]">
+          {(['overdue', 'soon', 'later', 'done'] as Milestone['state'][]).map((s) => <span key={s} className="inline-flex items-center gap-1"><span className="h-3 w-3 border border-black/20" style={{ background: SQUARE[s] }} />{MS_STYLE[s].t}</span>)}
+          <span className="font-semibold text-[#e0331f]">{overdueN} overdue</span>
+        </span>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[980px] border-separate border-spacing-[3px] text-[12px]" data-testid="critical-board">
-          <thead><tr className="text-left text-ink/55"><th className="px-2 font-normal">Order</th><th className="px-2 font-normal">Next step</th><th className="px-2 text-right font-normal">Days in hand</th>{heads.map((h) => <th key={h} className="px-2 font-normal">{h}</th>)}</tr></thead>
+        <table className="min-w-full border-collapse text-[12px]" data-testid="critical-board">
+          <thead>
+            <tr className="bg-[#f6f5f1] text-left text-[#1d4f9e]">
+              <th className="w-6" />
+              <th className="px-2 py-1 font-semibold">Event</th>
+              <th className="px-2 font-semibold">Responsible</th>
+              <th className="px-2 font-semibold">Item</th>
+              <th className="p-0 font-normal">
+                <div className="relative h-[34px]" style={{ width: W }}>
+                  {weeks.map((w) => (
+                    <div key={w.getTime()} className="absolute top-0 h-full border-l border-[#d8d6cf] pl-1 text-[11px] leading-tight text-ink/70" style={{ left: xOfDate(w) }}>
+                      {w.toLocaleDateString('en-IN', { month: 'short' })}<br /><b className="text-ink">{w.getDate()}</b>
+                    </div>
+                  ))}
+                </div>
+              </th>
+              <th className="whitespace-nowrap px-2 font-semibold">Target date</th>
+              <th className="whitespace-nowrap px-2 font-semibold">Expected</th>
+              <th className="whitespace-nowrap px-2 font-semibold">Date done</th>
+              <th className="whitespace-nowrap px-2 text-right font-semibold">Event days</th>
+            </tr>
+          </thead>
           <tbody>
-            {rows.map(({ j, cp, next, inHand }) => (
-              <tr key={j.id}>
-                <td className="whitespace-nowrap rounded-md bg-white px-2 py-1.5">
-                  <button type="button" onClick={() => go('orders', j.orderId)} className="text-left hover:underline">
-                    <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: DEPT_COLOUR[j.stage] }} />
-                    <b className="font-medium tabular-nums">{j.orderId}</b><span className="block text-ink/55">{j.customerName.split(' ')[0]} · {j.garment}</span>
-                  </button>
-                </td>
-                <td className="whitespace-nowrap rounded-md bg-white px-2 py-1.5 text-ink/80">{next?.label ?? 'Done'}</td>
-                <td className={cx('whitespace-nowrap rounded-md bg-white px-2 py-1.5 text-right text-[14px] font-semibold tabular-nums', inHand !== null && inHand < 0 ? 'text-[#c22f30]' : 'text-ink')} data-testid={`inhand-${j.id}`}>{inHand ?? '—'}</td>
-                {cp.map((m) => (
-                  <td key={m.key} className="whitespace-nowrap rounded-md px-2 py-1.5" style={{ background: MS_STYLE[m.state].bg, color: MS_STYLE[m.state].fg }} title={`${m.label}: plan ${day(m.planned)}${m.actual ? `, done ${day(m.actual)}` : ''}`}>
-                    <div className="font-medium">{m.actual ? day(m.actual) : day(m.planned)}</div>
-                    <div className="opacity-75">{m.actual ? `plan ${day(m.planned)}` : MS_STYLE[m.state].t}</div>
+            {groups.map((g) => {
+              const inc = g.rows.filter((r) => !r.m.actual);
+              const earliest = inc.length ? new Date(Math.min(...inc.map((r) => r.m.planned.getTime()))) : null;
+              const latest = inc.length ? new Date(Math.max(...inc.map((r) => r.m.planned.getTime()))) : null;
+              const collapsed = open[g.key] === false;
+              return [
+                <tr key={`g-${g.key}`} className="cursor-pointer border-t border-[#cfcdc6] bg-white hover:bg-[#f8f8f6]" onClick={() => setOpen((o) => ({ ...o, [g.key]: collapsed }))} data-testid={`cp-group-${g.key}`}>
+                  <td className="pl-2 text-[#1d4f9e]">{collapsed ? '▸' : '▾'}</td>
+                  <td colSpan={3} className="px-2 py-2 font-semibold text-[#1d4f9e]">{g.title} <span className="font-normal text-ink/50">· {g.rows.length}</span></td>
+                  <td className="p-0">
+                    <div className="relative h-[24px]" style={{ width: W }}>
+                      {earliest && earliest < today && <span className="absolute top-[7px] h-[10px] bg-[#e0331f]" style={{ left: xOfDate(earliest), width: Math.max(2, xOfDate(today) - xOfDate(earliest)) }} />}
+                      {latest && latest >= today && <span className="absolute top-[7px] h-[10px] bg-[#2fa84f]" style={{ left: xOfDate(today), width: Math.max(2, xOfDate(latest) - xOfDate(today)) }} />}
+                      <span className="absolute inset-y-0 border-l border-dashed border-ink/60" style={{ left: xOfDate(today) }} />
+                    </div>
                   </td>
-                ))}
-              </tr>
-            ))}
+                  <td colSpan={4} />
+                </tr>,
+                ...(collapsed ? [] : g.rows.map((r) => (
+                  <tr key={`${g.key}-${r.j.id}-${r.m.key}`} className="border-t border-[#efede8] hover:bg-[#f8f8f6]">
+                    <td className="pl-2"><span className="block h-3.5 w-3.5 border border-black/25" style={{ background: SQUARE[r.m.state] }} title={MS_STYLE[r.m.state].t} /></td>
+                    <td className="whitespace-nowrap px-2 py-1.5 font-semibold text-[#1d4f9e]">{r.m.label}</td>
+                    <td className="whitespace-nowrap px-2 text-ink/80">{r.exec}</td>
+                    <td className="whitespace-nowrap px-2"><button type="button" className="font-semibold hover:underline" onClick={() => go('orders', r.j.orderId)}>{r.j.orderId.slice(-4)}::{(r.j.colourName.split(' ')[0] || '').slice(0, 3).toUpperCase()}::1</button> <span className="text-ink/50">{r.j.customerName.split(' ')[0]}</span></td>
+                    <td className="p-0">
+                      <div className="relative h-[22px]" style={{ width: W }}>
+                        <span className="absolute inset-y-0 border-l border-dashed border-ink/40" style={{ left: xOfDate(today) }} />
+                        <span className="absolute top-[5px] h-[12px] w-[7px]" style={{ left: xOfDate(r.m.planned) - 3, background: r.m.actual ? '#7a2020' : r.m.state === 'overdue' ? '#e0331f' : '#d63cc8' }} title={`Target ${day(r.m.planned)}`} />
+                      </div>
+                    </td>
+                    <td className={cx('whitespace-nowrap px-2 tabular-nums', r.m.state === 'overdue' && 'font-semibold text-[#e0331f]')}>{r.m.planned.toLocaleDateString('en-IN')}</td>
+                    <td className="whitespace-nowrap px-2 tabular-nums text-[#1d4f9e]">{r.expected ? r.expected.toLocaleDateString('en-IN') : '-'}</td>
+                    <td className="whitespace-nowrap px-2 tabular-nums">{r.m.actual ? r.m.actual.toLocaleDateString('en-IN') : '-'}</td>
+                    <td className={cx('whitespace-nowrap px-2 text-right font-semibold tabular-nums', r.days < 0 ? 'text-[#e0331f]' : 'text-ink')} data-testid={`inhand-${r.j.id}-${r.m.key}`}>{r.days}</td>
+                  </tr>
+                ))),
+              ];
+            })}
+            {!groups.length && <tr><td colSpan={9} className="p-6 text-center text-ink/55">No events.</td></tr>}
           </tbody>
         </table>
       </div>
-    </Section>
+      <p className="border-t border-[#efede8] px-3 py-2 text-[12px] text-ink/55">Target dates are planned back from the promised date and move with the plan. Event days: days left to the target; negative means late.</p>
+    </div>
   );
 }
 

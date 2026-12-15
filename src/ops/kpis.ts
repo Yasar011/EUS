@@ -93,3 +93,35 @@ export function business(orders: Order[], jobs: Job[], events: Record<string, Re
     salesByGarment,
   };
 }
+
+/**
+ * Factory KPIs as apparel ERPs define them:
+ * - line efficiency = standard minutes produced / (operators x minutes worked) x 100
+ * - DHU (defects per hundred units) = QC fails / units checked x 100
+ * - right first time = units passing QC on the first check / units passed x 100
+ */
+export function factoryKpis(
+  jobs: Record<string, Job>, events: Record<string, Record<string, JobEvent>>, sam: SamTable,
+  sewingPeople: number, shiftMin: number, workdaysInWeek: number, now: Date,
+) {
+  const since = now.getTime() - 7 * 86400000;
+  let earned = 0, checked = 0, fails = 0, passes = 0, firstTime = 0;
+  Object.entries(events).forEach(([jobId, evs]) => {
+    const job = jobs[jobId];
+    const list = Object.values(evs).sort((a, b) => a.at.localeCompare(b.at));
+    let failedBefore = false;
+    list.forEach((e) => {
+      const recent = new Date(e.at).getTime() >= since;
+      if (e.dept === 'sewing' && e.action === 'end' && recent && job) earned += sam[job.garment]?.sewing ?? 0;
+      if (e.dept === 'qc' && e.action === 'fail') { failedBefore = true; if (recent) { fails++; checked++; } }
+      if (e.dept === 'qc' && e.action === 'pass' && recent) { checked++; passes++; if (!failedBefore) firstTime++; }
+    });
+  });
+  const available = sewingPeople * shiftMin * Math.max(1, workdaysInWeek);
+  return {
+    lineEfficiency: available ? Math.round((earned / available) * 100) : null,
+    dhu: checked ? Math.round((fails / checked) * 1000) / 10 : null,
+    rightFirstTime: passes ? Math.round((firstTime / passes) * 100) : null,
+    checked,
+  };
+}
