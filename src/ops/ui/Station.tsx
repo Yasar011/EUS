@@ -13,7 +13,7 @@ import { qcFail, scan } from '../actions';
 import { daysToDue, fmtMinutes } from '../flow';
 import { people } from '../kpis';
 import {
-  DEPTS, DEPT_COLOUR, DEPT_NAME, REQUEST_NAME, ROLE_NAME, parseQr, type Dept, type Job, type RequestType, type Worker, garmentLabel,
+  ALTER_NAME, DEPTS, DEPT_COLOUR, DEPT_NAME, REQUEST_NAME, ROLE_NAME, parseQr, type Dept, type Job, type RequestType, type Worker, garmentLabel,
 } from '../model';
 import { useFactory } from '../live';
 import { REQUEST_COLOUR, RequestSheet } from './Inbox';
@@ -302,9 +302,16 @@ function JobList({ jobs, now, action, empty, picks, dept }: {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 text-[15px] text-ink">
                 <span className="tabular-nums">{j.id}</span>
-                {j.rework && <Pill tone="brand"><RotateCcw className="mr-1 h-3 w-3" />Rework</Pill>}
+                {j.rework && <Pill tone="brand"><RotateCcw className="mr-1 h-3 w-3" />{j.alteration ? 'Alteration' : 'Rework'}</Pill>}
               </div>
               <div className="mt-0.5 text-[13px] text-ink/65">{garmentLabel(j)} · {j.colourName} · {j.customerName.split(' ')[0]}</div>
+              {j.alteration && (
+                <ul className="mt-1.5 rounded-lg bg-[#fff0e6] px-3 py-1.5 text-[13px] text-[#8a3a0c]" data-testid={`alter-${j.id}`}>
+                  <li className="text-[11px] font-medium uppercase tracking-[0.06em]">Alteration from the fitting</li>
+                  {j.alteration.lines.map((l, i) => <li key={i}>• {l.area}: {ALTER_NAME[l.action].toLowerCase()}{l.cm ? ` ${l.cm} cm` : ''}{l.note ? ` (${l.note})` : ''}</li>)}
+                  {j.alteration.note && <li className="text-[#8a3a0c]/80">{j.alteration.note}</li>}
+                </ul>
+              )}
               <div className="mt-1 flex flex-wrap items-center gap-3 text-[12px] text-ink/60">
                 <span>Due {day(j.dueDate)}</span>
                 <StateTag state={d < 0 ? 'late' : d <= 2 ? 'risk' : 'ok'} />

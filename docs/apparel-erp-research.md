@@ -44,9 +44,42 @@ Not readable: the older FastReact user manual. The copy on Scribd is a printout 
 | Calendar | Shift 9:30–18:30, 30 min lunch, weekly off, holidays; the plan moves with it |
 | Shop-floor scanning (MES) | Badge, job card and machine QR; start and end per worker; machine problems, needles, leave, complaints |
 | KPIs | Line efficiency, DHU, right first time, on-time delivery on the founder's dashboard |
+| Fittings and alterations | Trial, final and after-sale fittings; record approved or changes area by area (take in 2 cm at the waist); garment goes back to the chosen department with an alteration ticket; the tailor sees the list until QC passes it |
 | Inventory, BOM, costing basics | Stock with cost and selling price, pick list per order from the tech pack's BOM, QR labels |
 
+## Three apparel ERP systems, studied
+
+### WFX (World Fashion Exchange): cloud ERP and PLM for factories
+Source: [WFX apparel ERP](https://www.worldfashionexchange.com/apparel-erp-software), [production module](https://www.worldfashionexchange.com/apparel-erp-software/production.html) and their product screenshots.
+- **Modules (15):** sampling, costing and budgets, customer orders, material planning, procurement, supplier portal, inventory, quality control, production, shipping and documents, accounting, document approvals, BI dashboards.
+- **Costing:** down to colour and size, procurement budgets inside the cost sheet, and purchase orders blocked when over budget.
+- **Production:** route rules for materials and processes (unlimited steps), work orders per production unit, outsourced "job work", material requests tied to work-order quantity, and hourly output per line and process. Their screen "Production progress & finished good visibility" is a table of style, process, order number, total, received, balance and delivery date.
+- **Quality:** an inspection calendar (Day / Week / Month) with a photo of each style, inline and final inspections, and defects captured live.
+- **Look:** clean white tables, teal accents, the style photo on every record, and a mobile sales donut by customer.
+
+### BlueCherry (CGS): ERP, PLM and shop floor in one suite
+Source: [SelectHub](https://www.selecthub.com/p/apparel-erp-software/bluecherry/), [Software Advice](https://www.softwareadvice.com/scm/bluecherry-profile/) and comparison sites (CGS's own pages were not reachable).
+- **One suite:** ERP, PLM (BlueCherry Next: line planning, design, sourcing, BOM), shop floor control (MES), EDI (850/810/856), WMS, B2B e-commerce.
+- **Shop floor:** bundles scanned from the cutting room to the sewing machines, line balancing, absentee rates, root-cause analysis, and **piece-rate payroll** from the scans.
+
+### AIMS360: ERP for brands and cut-and-sew makers
+Source: [AIMS360 for apparel manufacturers](https://www.aims360.com/business-models/erp-for-apparel-manufacturers), [production tracking](https://www.aims360.com/features-integrations/production-process-tracking).
+- **Cut tickets** for cut-and-sew, production POs for imported goods, dye and print jobs for embellishment.
+- **Fabric by lot and roll**, drawn down against cut tickets.
+- **Contractors per stage:** each step can go to an outside contractor, with WIP quantities per stage at style, colour and size level.
+- **Style record** with size matrix, BOM, costing (fabric, trim, labour, landed cost) and tech packs.
+
+### What Eos took from them
+- Fittings calendar with **Day / Week / Month** and the **style photo** on each row (WFX's inspection calendar).
+- Scanning at every step, with time per worker (BlueCherry and MES vendors).
+- Fabric as rolls with codes, drawn down against each order's pick list (AIMS360's cut tickets).
+- Quality: QC pass or fail, DHU and right first time (WFX, KPI guides).
+
 ## Not built yet (ideas from the research)
+
+- **Piece-rate pay** from the scans (BlueCherry): pieces x rate per garment and department, per worker per week.
+- **Job work / contractors** (WFX, AIMS360): send a step such as embroidery or hand-finishing outside, and track it coming back.
+- **Costing per order** against actual material and minutes used, with a budget per order (WFX).
 
 - **Splitting an order** across two lines (FastReact's `::2`). Eos makes one garment per job, so splitting matters less, but it would help for bulk or repeat orders.
 - **Several factories** and a master "control tower" board.
@@ -54,5 +87,4 @@ Not readable: the older FastReact user manual. The copy on Scribd is a printout 
 - **Failure reason codes** on late events, for analysis.
 - **Purchase orders and suppliers** (MRP suggestions from the plan), and costing per order against actual material used.
 - **Style-colour-size matrix** for ready-to-wear runs.
-- **Fittings and alterations** steps for made-to-measure (trial date, fitting notes), as in TailorOS.
 - **Hourly targets** and a big live line display on the floor.

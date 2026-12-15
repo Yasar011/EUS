@@ -12,6 +12,7 @@ import { DEPTS, DEPT_COLOUR, STAGE_NAME, qrText, type CustomerUpdate, type Job, 
 import { useFactory } from '../live';
 import { criticalPath, type Milestone } from '../schedule';
 import { StageChip, Btn, PageHead, PrintPortal, Qr, Section, Sheet, StateTag, Stat, cx, day, inputAuto, inr, time, textareaCls } from './kit';
+import { FittingsBoard, FittingsSection } from './Fittings';
 import { useDashMotion } from './motion';
 import { can, useNav } from './Workspace';
 
@@ -23,6 +24,7 @@ export default function Orders() {
   const [q, setQ] = useState('');
   const [stage, setStage] = useState<Stage | 'open' | 'all'>('open');
   const [open, setOpen] = useState<string | null>(openOrder);
+  const [view, setView] = useState<'orders' | 'fittings'>('orders');
   useEffect(() => { if (openOrder) setOpen(openOrder); }, [openOrder]);
   const now = new Date();
   const list = Object.values(jobs)
@@ -39,7 +41,16 @@ export default function Orders() {
 
   return (
     <div data-testid="orders" ref={root}>
-      <PageHead title="Orders" sub="Every order, where it is, and what the customer knows." />
+      <PageHead title="Orders" sub="Every order, where it is, and what the customer knows."
+        actions={
+          <div className="flex rounded-full bg-white p-1 ring-1 ring-[#e4e2dc]" role="tablist">
+            {(['orders', 'fittings'] as const).map((v) => (
+              <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)} data-testid={`orders-view-${v}`}
+                className={cx('h-9 rounded-full px-4 text-[13px]', view === v ? 'bg-ink text-white' : 'text-ink/70 hover:text-ink')}>{v === 'orders' ? 'Orders' : 'Fittings'}</button>
+            ))}
+          </div>
+        } />
+      {view === 'fittings' ? <FittingsBoard /> : <>
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
         <Stat label="In the workshop" value={open_.length} />
         <Stat label="Late" value={late.length} tone={late.length ? 'critical' : undefined} note={late.length ? 'Past the promised date' : 'None'} testId="stat-late" />
@@ -83,6 +94,7 @@ export default function Orders() {
         </table>
         {!list.length && <p className="py-6 text-[14px] text-ink/55">No orders here.</p>}
       </div>
+      </>}
       <OrderSheet orderId={open} onClose={() => { setOpen(null); useNav.setState({ openOrder: null }); }} />
     </div>
   );
@@ -165,6 +177,8 @@ function OrderSheet({ orderId, onClose }: { orderId: string | null; onClose: () 
         </ol>
       </Section>
 
+      <FittingsSection job={job} />
+
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Section title="Tell the customer">
           {canTalk ? (
@@ -218,6 +232,7 @@ function OrderSheet({ orderId, onClose }: { orderId: string | null; onClose: () 
                   {e.action === 'pass' && `Passed QC (${e.workerName})`}
                   {e.action === 'fail' && <span className="text-[#9b2c1f]">QC sent back to {e.to}: {e.note}</span>}
                   {e.action === 'deliver' && 'Handed to the customer'}
+                  {e.action === 'fitting' && <span className={e.to ? 'text-[#a14a0c]' : 'text-[#0a6b1a]'}>{e.note}{e.to ? ` → ${e.to}` : ''}</span>}
                 </span>
               </li>
             ))}

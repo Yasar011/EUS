@@ -7,7 +7,7 @@ import { buttonsNeeded } from '../logic/stock';
 import { totalPrice } from '../logic/pricing';
 import type { Customer, GarmentTypeId, Order, Selection } from '../types';
 import { codeFor, newOrderPatch, statusFor } from './flow';
-import { DEFAULT_CALENDAR, DEFAULT_ROUTING, DEPTS, jobIdFor, type Assignment, type FloorRequest, type Machine, type Thread, type ThreadMsg, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type StaffUser, type StockItem, type StockMove, type Worker } from './model';
+import { DEFAULT_CALENDAR, DEFAULT_ROUTING, DEPTS, jobIdFor, type Assignment, type Fitting, type FloorRequest, type Machine, type Thread, type ThreadMsg, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type StaffUser, type StockItem, type StockMove, type Worker } from './model';
 
 export const DEFAULT_LINES: Line[] = [
   { id: 'pattern-1', name: 'Pattern table', dept: 'pattern', people: 1, minutesPerDay: 510, efficiency: 90 },
@@ -341,6 +341,17 @@ export function localSeed(now = new Date()): Record<string, unknown> {
   ];
   reqs.forEach((r) => put({ [`requests/${r.id}`]: r }));
   put({ 'machines/M-006/status': 'down', 'machines/M-006/downSince': ago(1.5) });
+
+  // Fittings: a trial today and a final tomorrow for garments that are ready, and a past one approved.
+  const jobIds = Object.keys(tree.jobs as Record<string, Job>).sort();
+  const when = (days: number, h: number, m = 0) => { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, h, m); if (d.getDay() === 0) d.setDate(d.getDate() + 1); return d.toISOString(); };
+  const fit = (jobId: string, id: string, f: Partial<Fitting>) => {
+    const j = (tree.jobs as Record<string, Job>)[jobId];
+    if (j) put({ [`fittings/${jobId}/${id}`]: { id, jobId, orderId: j.orderId, type: 'trial', status: 'booked', bookedBy: 'Sales studio', ...f } as Fitting });
+  };
+  fit(jobIds[3], 'fit1', { type: 'trial', at: when(0, 16, 30), note: 'Bring the shoes he will wear' });
+  fit(jobIds[2], 'fit2', { type: 'final', at: when(1, 12) });
+  fit(jobIds[0], 'fit3', { type: 'final', at: when(-12, 11), status: 'done', result: 'approved', doneBy: 'Manik', doneAt: when(-12, 11, 40) });
 
   put({ 'planning/assign': assign, 'counters/orders': { [`${String(now.getFullYear()).slice(2)}${String(now.getMonth() + 1).padStart(2, '0')}`]: n } });
   return tree;

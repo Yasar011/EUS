@@ -136,6 +136,12 @@
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid"
       }
+    },
+    "fittings": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      "$job": {
+        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true"
+      }
     }
   }
 }

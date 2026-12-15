@@ -2,7 +2,7 @@
 // update, so a dropped connection never leaves half a change behind.
 import { db } from './db';
 import type { FloorRequest, Machine, Role, Routing, Thread, ThreadMsg } from './model';
-import { codeFor, failJob, issuePatch, receivePatch, scanJob } from './flow';
+import { codeFor, failJob, fittingResult, issuePatch, receivePatch, scanJob } from './flow';
 import type { Assignment, CustomerUpdate, Dept, Job, JobEvent, Line, PickLine, SamTable, StockItem, StockMove, Worker } from './model';
 
 const clean = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -160,3 +160,27 @@ export async function logService(m: Machine, by: string, note?: string) {
 }
 
 export async function saveCalendar(c: import('./model').WorkCalendar) { await db().set('settings/calendar', JSON.parse(JSON.stringify(c))); }
+
+// ── Fittings ──────────────────────────────────────────────────────
+
+export async function bookFitting(job: import('./model').Job, f: { type: import('./model').FittingType; at: string; note?: string }, by: string) {
+  const id = db().newKey();
+  const fitting: import('./model').Fitting = { id, jobId: job.id, orderId: job.orderId, type: f.type, at: f.at, status: 'booked', bookedBy: by, ...(f.note ? { note: f.note } : {}) };
+  const patch: Record<string, unknown> = { [`fittings/${job.id}/${id}`]: fitting };
+  // A delivered garment coming back for alteration re-opens in the workshop as ready.
+  if (f.type === 'after-sale' && job.stage === 'delivered') { patch[`jobs/${job.id}/stage`] = 'ready'; patch[`orders/${job.orderId}/status`] = 'READY'; }
+  await db().update('', patch);
+  return fitting;
+}
+
+export async function recordFitting(job: import('./model').Job, fitting: import('./model').Fitting, result: 'approved' | 'alter', lines: import('./model').AlterationLine[], to: import('./model').Dept, by: string, note?: string, photos?: string[]) {
+  const r = fittingResult(job, fitting, result, lines, to, by, new Date(), note);
+  if ('error' in r) return r.error;
+  const patch = { ...r.patch, ...(photos?.length ? { [`fittings/${job.id}/${fitting.id}/photos`]: photos } : {}) };
+  await withEvent(job.id, patch, r.event);
+  return null;
+}
+
+export async function setFittingStatus(f: import('./model').Fitting, status: 'no-show' | 'cancelled' | 'booked', at?: string) {
+  await db().update(`fittings/${f.jobId}/${f.id}`, { status, ...(at ? { at } : {}) });
+}

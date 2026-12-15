@@ -1,13 +1,14 @@
 // The sales team's dashboard: their numbers, a big button to start an order,
 // where their customers' garments are, and fabrics that have run out.
-import { Banknote, CalendarCheck, PackageCheck, Plus, ShoppingBag, TrendingUp } from 'lucide-react';
-import { useMemo, useRef } from 'react';
+import { Banknote, CalendarCheck, PackageCheck, Plus, Ruler, ShoppingBag, TrendingUp } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../auth';
 import { useStudio } from '../../store/studio';
 import { daysToDue } from '../flow';
 import { DEPT_COLOUR, STAGE_NAME, garmentLabel } from '../model';
 import { useFactory } from '../live';
-import { BarChart, Btn, PageHead, Section, StageChip, Stat, StateTag, day, inr } from './kit';
+import { BarChart, Btn, PageHead, Section, Sheet, StageChip, Stat, StateTag, day, inr } from './kit';
+import { FittingsBoard, FittingsSection } from './Fittings';
 import { useDashMotion } from './motion';
 import { useNav } from './Workspace';
 
@@ -25,6 +26,7 @@ export default function SalesHome() {
   const days = Array.from({ length: 14 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - 13 + i));
   const perDay = days.map((d) => ({ label: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), value: mine.filter((o) => new Date(o.createdAt).toDateString() === d.toDateString()).reduce((s, o) => s + o.pricing.total, 0) }));
 
+  const [fitJob, setFitJob] = useState<string | null>(null);
   const newOrder = () => { useStudio.getState().reset(); go('studio'); };
 
   const root = useRef<HTMLDivElement>(null);
@@ -56,10 +58,11 @@ export default function SalesHome() {
           </ul>
         </Section>
       </div>
+      <div className="mt-5"><FittingsBoard compact /></div>
       <Section title="Your recent orders" className="mt-5">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[620px] text-[14px]" data-testid="sales-orders">
-            <thead className="text-left text-[12px] text-ink/55"><tr className="border-b border-[#eeece7]"><th className="py-2 font-normal">Order</th><th className="font-normal">Customer</th><th className="font-normal">Garment</th><th className="font-normal">Where</th><th className="font-normal">Promised</th><th className="text-right font-normal">Total</th></tr></thead>
+            <thead className="text-left text-[12px] text-ink/55"><tr className="border-b border-[#eeece7]"><th className="py-2 font-normal">Order</th><th className="font-normal">Customer</th><th className="font-normal">Garment</th><th className="font-normal">Where</th><th className="font-normal">Promised</th><th className="text-right font-normal">Total</th><th /></tr></thead>
             <tbody>
               {mine.slice(0, 12).map((o) => {
                 const j = jobOf(o.id);
@@ -72,6 +75,7 @@ export default function SalesHome() {
                     <td>{j && <StageChip label={STAGE_NAME[j.stage]} color={DEPT_COLOUR[j.stage]} />}</td>
                     <td><span className="tabular-nums">{day(o.delivery.promisedDate)}</span> {j && j.stage !== 'delivered' && <StateTag state={j.stage === 'ready' ? 'done' : d < 0 ? 'late' : d <= 2 ? 'risk' : 'ok'} />}</td>
                     <td className="text-right tabular-nums">{inr(o.pricing.total)}</td>
+                    <td className="pl-3 text-right">{j && <Btn size="sm" onClick={() => setFitJob(j.id)} testId={`sales-fit-${j.id}`}><Ruler className="h-3.5 w-3.5" />Fittings</Btn>}</td>
                   </tr>
                 );
               })}
@@ -86,6 +90,9 @@ export default function SalesHome() {
           {!out.length && <span className="text-[14px] text-ink/55">Everything is in stock.</span>}
         </div>
       </Section>
+      <Sheet open={!!fitJob && !!jobs[fitJob]} onClose={() => setFitJob(null)} title="Fittings" wide testId="sales-fit-sheet">
+        {fitJob && jobs[fitJob] && <><p className="text-[14px] text-ink/65">{jobs[fitJob].customerName} · {garmentLabel(jobs[fitJob])} · {jobs[fitJob].orderId}</p><FittingsSection job={jobs[fitJob]} /></>}
+      </Sheet>
     </div>
   );
 }

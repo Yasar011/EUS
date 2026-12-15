@@ -19,7 +19,7 @@ import { ROLE_TABS, useNav } from './Workspace';
 
 export default function Overview() {
   const user = useAuth((s) => s.user)!;
-  const { orders, jobs, events, items, workers, sam, picks, threads, reads, requests, machines, lines, calendar } = useFactory();
+  const { orders, jobs, events, items, workers, sam, picks, threads, reads, requests, machines, lines, calendar, fittings } = useFactory();
   const go = useNav((s) => s.go);
   const now = useMemo(() => new Date(), []);
   const orderList = Object.values(orders);
@@ -193,6 +193,13 @@ export default function Overview() {
           <ul className="space-y-2 text-[14px] text-ink/80">
             <li>{waitingPicks} {waitingPicks === 1 ? 'order is' : 'orders are'} waiting for material from stores</li>
             <li>{reworks.length} {reworks.length === 1 ? 'garment is' : 'garments are'} back for rework</li>
+            {(() => {
+              const all = Object.values(fittings).flatMap((x) => Object.values(x));
+              const todayN = all.filter((f) => f.status === 'booked' && new Date(f.at).toDateString() === now.toDateString()).length;
+              const done = all.filter((f) => f.status === 'done' && f.doneAt && now.getTime() - new Date(f.doneAt).getTime() < 30 * 86400000);
+              const alter = done.filter((f) => f.result === 'alter').length;
+              return <li data-testid="overview-fittings">{todayN} {todayN === 1 ? 'fitting' : 'fittings'} today{done.length ? ` · ${Math.round((alter / done.length) * 100)}% of fittings needed alterations (30 days)` : ''}</li>;
+            })()}
             <li>Stock value at cost {inr(b.stockValue)}</li>
             {Object.entries(b.salesByGarment).map(([g, v]) => <li key={g}>{g[0].toUpperCase() + g.slice(1)} sales this month {inr(v)}</li>)}
           </ul>

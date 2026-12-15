@@ -60,9 +60,11 @@ export interface Job {
   minutes?: Partial<Record<Dept, number>>;
   /** True after QC failed it back; cleared when it passes. */
   rework?: boolean;
+  /** Changes asked for at a fitting, shown to the tailor until QC passes it again. */
+  alteration?: { fittingId: string; lines: AlterationLine[]; note?: string; at: string } | null;
 }
 
-export type JobAction = 'start' | 'end' | 'pass' | 'fail' | 'deliver';
+export type JobAction = 'start' | 'end' | 'pass' | 'fail' | 'deliver' | 'fitting';
 
 /** /jobEvents/{jobId}/{pushId}: what happened, never edited. */
 export interface JobEvent {
@@ -303,3 +305,40 @@ const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h 
 /** Paid working minutes in a day for one person. 09:30-18:30 less 30 min lunch = 510. */
 export const shiftMinutes = (c: WorkCalendar) => Math.max(0, mins(c.end) - mins(c.start) - c.lunchMin);
 export const shiftStartMin = (c: WorkCalendar) => mins(c.start);
+
+// ── Fittings and alterations (made-to-measure) ───────────────────
+
+export type FittingType = 'trial' | 'final' | 'after-sale';
+export const FITTING_NAME: Record<FittingType, string> = { trial: 'Trial fitting', final: 'Final fitting', 'after-sale': 'Alteration after delivery' };
+
+export type AlterAction = 'take-in' | 'let-out' | 'shorten' | 'lengthen' | 'reshape' | 'other';
+export const ALTER_NAME: Record<AlterAction, string> = { 'take-in': 'Take in', 'let-out': 'Let out', shorten: 'Shorten', lengthen: 'Lengthen', reshape: 'Reshape', other: 'Other' };
+
+/** One change: e.g. Waist, take in, 2 cm. */
+export interface AlterationLine { area: string; action: AlterAction; cm?: number; note?: string }
+
+/** /fittings/{jobId}/{id}: an appointment with the customer, and what came of it. */
+export interface Fitting {
+  id: string;
+  jobId: string;
+  orderId: string;
+  type: FittingType;
+  at: string; // ISO date and time of the appointment
+  status: 'booked' | 'done' | 'no-show' | 'cancelled';
+  bookedBy: string;
+  note?: string;
+  result?: 'approved' | 'alter';
+  alterations?: AlterationLine[];
+  sendTo?: Dept;
+  doneBy?: string;
+  doneAt?: string;
+  /** Small JPEG data URLs taken at the fitting. */
+  photos?: string[];
+}
+
+/** Where a garment is usually altered. */
+export const ALTER_AREAS: Record<GarmentTypeId, string[]> = {
+  shirt: ['Collar', 'Chest', 'Waist', 'Seat', 'Shoulder', 'Sleeve length', 'Bicep', 'Cuff', 'Shirt length'],
+  trouser: ['Waist', 'Seat', 'Rise', 'Thigh', 'Knee', 'Hem width', 'Length', 'Waistband'],
+  jacket: ['Chest', 'Waist', 'Shoulder', 'Sleeve length', 'Jacket length', 'Collar / lapel', 'Back balance', 'Button stance'],
+};

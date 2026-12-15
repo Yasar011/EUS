@@ -11,9 +11,10 @@
 // - the working calendar (shift 9:30 to 6:30 with lunch, weekly off, holidays),
 //   line profiles and standard minutes.
 import {
-  CalendarDays, Clock, GripVertical, LocateFixed, Plus, Search, Sparkles, Trash2,
+  CalendarDays, Clock, GripVertical, LocateFixed, Maximize2, Plus, Search, Sparkles, Trash2, X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../../auth';
 import { saveAssign, saveCalendar, saveLine, saveSam } from '../actions';
 import { fmtMinutes } from '../flow';
@@ -58,12 +59,14 @@ export default function Planning() {
   const user = useAuth((s) => s.user)!;
   const editable = can.plan(user.role);
   const [view, setView] = useState<View>('board');
+  const [fr, setFr] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useDashMotion(root, view);
   return (
     <div data-testid="planning" ref={root}>
       <PageHead title="Planning" sub="Plan board, critical path and the working calendar."
-        actions={
+        actions={<>
+          <Btn variant="solid" onClick={() => setFr(true)} testId="open-fr"><Maximize2 className="h-4 w-4" />Open FastReact view</Btn>
           <div className="flex rounded-full bg-white p-1 ring-1 ring-[#e4e2dc]" role="tablist">
             {(['board', 'critical', 'calendar'] as View[]).map((v) => (
               <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)} data-testid={`plan-view-${v}`}
@@ -72,15 +75,57 @@ export default function Planning() {
               </button>
             ))}
           </div>
-        } />
-      {view === 'board' && <Board editable={editable} />}
+        </>} />
+      {view === 'board' && !fr && <Board editable={editable} />}
       {view === 'critical' && <CriticalBoard />}
       {view === 'calendar' && <CalendarSettings editable={editable} />}
+      {fr && <FastReactView editable={editable} onClose={() => setFr(false)} />}
     </div>
   );
 }
 
-function Board({ editable }: { editable: boolean }) {
+/**
+ * The plan board alone, full screen, like opening the FastReact planning
+ * window: a title bar, the toolbar and the board, nothing else.
+ */
+function FastReactView({ editable, onClose }: { editable: boolean; onClose: () => void }) {
+  const [tab, setTab] = useState<'board' | 'critical'>('board');
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', k);
+    document.body.style.overflow = 'hidden';
+    // Use the whole screen where the browser allows it.
+    document.documentElement.requestFullscreen?.().catch(() => undefined);
+    return () => {
+      window.removeEventListener('keydown', k);
+      document.body.style.overflow = '';
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => undefined);
+    };
+  }, [onClose]);
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex flex-col bg-[#eef0f3]" data-testid="fr-view" role="dialog" aria-label="FastReact planning board">
+      <div className="flex h-9 shrink-0 items-center gap-3 bg-gradient-to-b from-[#3d6fb6] to-[#2c5797] px-3 text-[13px] text-white">
+        <span className="font-semibold tracking-[0.04em]">EOS PLAN</span>
+        <span className="text-white/80">1. Eudaemon · Sewing</span>
+        <div className="ml-4 flex gap-1">
+          {(['board', 'critical'] as const).map((t) => (
+            <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} data-testid={`fr-tab-${t}`}
+              className={cx('h-7 rounded px-3 text-[12px]', tab === t ? 'bg-white text-[#2c5797]' : 'text-white/85 hover:bg-white/15')}>
+              {t === 'board' ? 'Planning board' : 'Pre-production plan'}
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={onClose} className="ml-auto grid h-7 w-9 place-items-center rounded hover:bg-[#d93a3a]" aria-label="Close FastReact view" data-testid="fr-close"><X className="h-4 w-4" /></button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto p-2">
+        {tab === 'board' ? <Board editable={editable} boardOnly /> : <CriticalBoard />}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean }) {
   const { jobs, lines, sam, assign, picks, calendar } = useFactory();
   const go = useNav((s) => s.go);
   const cal = calendar ?? DEFAULT_CALENDAR;
@@ -462,7 +507,7 @@ function Board({ editable }: { editable: boolean }) {
         ) : <span className="text-ink/50">Tap a strip to see the order here.</span>}
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+      {!boardOnly && <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Section title={`Order book · ${plan.unplanned.length} not yet planned`} aside={editable ? 'Drag onto a line, or Plan waiting' : undefined}>
           <ul className="space-y-2" data-testid="unplanned">
             {plan.unplanned.map((id) => {
@@ -484,7 +529,7 @@ function Board({ editable }: { editable: boolean }) {
         <Section title="Other departments" aside="Work waiting against a day's capacity">
           <DeptLoad jobs={jobList} lines={lineList} sam={sam} cal={cal} />
         </Section>
-      </div>
+      </div>}
 
       {tip && tipBar && tipJob && !drag && !menu && (
         <div className="pointer-events-none fixed z-50 w-[270px] rounded-lg border border-[#cfcdc6] bg-[#fffef5] p-2.5 text-[12px] shadow-xl" style={{ left: Math.min(tip.x + 14, window.innerWidth - 290), top: Math.min(tip.y + 14, window.innerHeight - 200) }} data-testid="bar-tip">

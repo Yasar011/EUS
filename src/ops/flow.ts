@@ -4,7 +4,7 @@
 import type { Catalogue, Customer, Order, OrderStatus } from '../types';
 import { billOfMaterials } from '../logic/techpack';
 import {
-  DEPTS, NEXT, jobIdFor, type Dept, type Job, type JobEvent, type PickLine, type StockItem, type StockMove, type Unit, type Worker,
+  DEPTS, NEXT, jobIdFor, type AlterationLine, type Fitting, type Dept, type Job, type JobEvent, type PickLine, type StockItem, type StockMove, type Unit, type Worker,
 } from './model';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -119,7 +119,7 @@ export function scanJob(job: Job, dept: Dept, worker: Worker | undefined, by: st
       [`jobs/${job.id}/running`]: null,
       [`jobs/${job.id}/stage`]: next,
       [`jobs/${job.id}/minutes/${dept}`]: total,
-      ...(dept === 'qc' ? { [`jobs/${job.id}/rework`]: null } : {}),
+      ...(dept === 'qc' ? { [`jobs/${job.id}/rework`]: null, [`jobs/${job.id}/alteration`]: null } : {}),
       [`orders/${job.orderId}/status`]: statusFor(next),
     },
   };
@@ -192,3 +192,38 @@ export function daysToDue(dueDate: string, now: Date): number {
   const t = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.round((d.getTime() - t.getTime()) / 86400000);
 }
+
+/**
+ * The customer tried the garment on. Approved: nothing moves. Alter: the job
+ * goes back to the department that will do it (usually sewing) with the list of
+ * changes, then through finishing and QC again. A delivered garment brought
+ * back for alteration re-opens the same way.
+ */
+export function fittingResult(
+  job: Job, fitting: Fitting, result: 'approved' | 'alter', lines: AlterationLine[], to: Dept, by: string, now: Date, note?: string,
+): { patch: Record<string, unknown>; event: JobEvent } | { error: string } {
+  if (result === 'alter' && !lines.length) return { error: 'Add at least one change.' };
+  if (job.running) return { error: `${job.running.workerName} is working on ${job.id} now. Wait until they finish.` };
+  const at = now.toISOString();
+  const base = `fittings/${job.id}/${fitting.id}`;
+  const patch: Record<string, unknown> = {
+    [`${base}/status`]: 'done', [`${base}/result`]: result, [`${base}/doneBy`]: by, [`${base}/doneAt`]: at,
+    ...(note ? { [`${base}/note`]: note } : {}),
+  };
+  const summary = lines.map((l) => `${l.area} ${ALTER_LABEL[l.action]}${l.cm ? ` ${l.cm} cm` : ''}`).join(', ');
+  if (result === 'alter') {
+    patch[`${base}/alterations`] = lines;
+    patch[`${base}/sendTo`] = to;
+    patch[`jobs/${job.id}/stage`] = to;
+    patch[`jobs/${job.id}/rework`] = true;
+    patch[`jobs/${job.id}/alteration`] = { fittingId: fitting.id, lines, at, ...(note ? { note } : {}) };
+    patch[`orders/${job.orderId}/status`] = statusFor(to);
+  }
+  return {
+    patch,
+    event: { dept: 'ready', action: 'fitting', by, at, note: result === 'approved' ? `${fittingName(fitting.type)}: approved` : `${fittingName(fitting.type)}: alter (${summary})`, ...(result === 'alter' ? { to } : {}) },
+  };
+}
+
+const ALTER_LABEL: Record<AlterationLine['action'], string> = { 'take-in': 'take in', 'let-out': 'let out', shorten: 'shorten', lengthen: 'lengthen', reshape: 'reshape', other: 'change' };
+const fittingName = (t: Fitting['type']) => ({ trial: 'Trial fitting', final: 'Final fitting', 'after-sale': 'Alteration after delivery' }[t]);

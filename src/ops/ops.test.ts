@@ -210,3 +210,27 @@ describe('factory KPIs (apparel ERP definitions)', () => {
     expect(k.rightFirstTime).toBe(50); // A first time, B after rework
   });
 });
+
+describe('fittings and alterations', () => {
+  it('approved changes nothing in the workshop; alter sends it back with the changes', async () => {
+    const { fittingResult } = await import('./flow');
+    const j = job({ stage: 'ready' });
+    const f = { id: 'f1', jobId: j.id, orderId: j.orderId, type: 'trial' as const, at: '2026-12-15T11:00:00Z', status: 'booked' as const, bookedBy: 'sales' };
+    const ok1 = fittingResult(j, f, 'approved', [], 'sewing', 'sales', new Date());
+    expect('patch' in ok1 && ok1.patch['jobs/EUD-2612-0001-1/stage']).toBeUndefined();
+    expect('error' in fittingResult(j, f, 'alter', [], 'sewing', 'sales', new Date())).toBe(true);
+    const r = fittingResult(j, f, 'alter', [{ area: 'Waist', action: 'take-in', cm: 2 }], 'sewing', 'sales', new Date());
+    expect('patch' in r).toBe(true);
+    if ('patch' in r) {
+      expect(r.patch['jobs/EUD-2612-0001-1/stage']).toBe('sewing');
+      expect(r.patch['jobs/EUD-2612-0001-1/rework']).toBe(true);
+      expect((r.patch['jobs/EUD-2612-0001-1/alteration'] as { lines: unknown[] }).lines).toHaveLength(1);
+      expect(r.event.note).toContain('Waist take in 2 cm');
+    }
+  });
+  it('QC passing the altered garment clears the alteration', () => {
+    const j = job({ stage: 'qc', rework: true, running: { dept: 'qc', workerId: 'W-011', workerName: 'Kavita', startedAt: new Date(Date.now() - 600000).toISOString() } });
+    const r = scanJob(j, 'qc', undefined, 'qc', new Date());
+    expect(r.ok && r.patch['jobs/EUD-2612-0001-1/alteration']).toBeNull();
+  });
+});
