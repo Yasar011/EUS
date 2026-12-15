@@ -3,7 +3,7 @@
 import type { GarmentTypeId } from '../types';
 
 export type Role =
-  | 'admin' | 'founder' | 'sales' | 'merch' | 'planning' | 'stores'
+  | 'admin' | 'founder' | 'sales' | 'merch' | 'planning' | 'stores' | 'maintenance'
   | 'pattern' | 'cutting' | 'sewing' | 'finishing' | 'qc';
 
 /** Production departments, in the order a garment passes through them. */
@@ -20,7 +20,7 @@ export const STAGE_NAME: Record<Stage, string> = { ...DEPT_NAME, ready: 'Ready',
 
 export const ROLE_NAME: Record<Role, string> = {
   admin: 'Admin', founder: 'Founder', sales: 'Sales studio', merch: 'Merchandising', planning: 'Planning',
-  stores: 'Inventory', pattern: 'Pattern', cutting: 'Cutting', sewing: 'Sewing', finishing: 'Finishing', qc: 'Quality check',
+  stores: 'Inventory', maintenance: 'Maintenance', pattern: 'Pattern', cutting: 'Cutting', sewing: 'Sewing', finishing: 'Finishing', qc: 'Quality check',
 };
 
 /** /users/{uid}: a login account. */
@@ -37,7 +37,7 @@ export interface StaffUser {
 export interface Worker {
   id: string;
   name: string;
-  dept: Dept | 'stores';
+  dept: Dept | 'stores' | 'maintenance';
   active: boolean;
 }
 
@@ -168,16 +168,110 @@ export const qrText = {
   job: (id: string) => `EOS:JOB:${id}`,
   stock: (code: string) => `EOS:STK:${code}`,
   worker: (id: string) => `EOS:WKR:${id}`,
+  machine: (id: string) => `EOS:MCH:${id}`,
 };
 
-export function parseQr(raw: string): { kind: 'job' | 'stock' | 'worker'; id: string } | null {
+export function parseQr(raw: string): { kind: 'job' | 'stock' | 'worker' | 'machine'; id: string } | null {
   const t = raw.trim();
-  const m = /^EOS:(JOB|STK|WKR):(.+)$/i.exec(t);
-  if (m) return { kind: ({ JOB: 'job', STK: 'stock', WKR: 'worker' } as const)[m[1].toUpperCase() as 'JOB'], id: m[2].trim().toUpperCase() };
+  const m = /^EOS:(JOB|STK|WKR|MCH):(.+)$/i.exec(t);
+  if (m) return { kind: ({ JOB: 'job', STK: 'stock', WKR: 'worker', MCH: 'machine' } as const)[m[1].toUpperCase() as 'JOB'], id: m[2].trim().toUpperCase() };
   // Typed by hand: recognise the code shapes.
   const u = t.toUpperCase();
   if (/^EUD-\d{4}-\d{4}-\d+$/.test(u)) return { kind: 'job', id: u };
   if (/^(FAB|TRM)-\d+$/.test(u)) return { kind: 'stock', id: u };
   if (/^W-\d+$/.test(u)) return { kind: 'worker', id: u };
+  if (/^M-\d+$/.test(u)) return { kind: 'machine', id: u };
   return null;
 }
+
+// ── Machines, floor requests, messages and tasks ─────────────────
+
+/** /machines/{id}: a machine on the floor; its QR is stuck on it. */
+export interface Machine {
+  id: string; // M-001
+  name: string;
+  dept: Dept;
+  status: 'ok' | 'down';
+  location?: string;
+  downSince?: string | null;
+  /** Last service and how often it is due (days). */
+  lastService?: string;
+  serviceDays?: number;
+}
+
+export type RequestType = 'machine' | 'needle' | 'supplies' | 'leave' | 'complaint' | 'other';
+
+export const REQUEST_NAME: Record<RequestType, string> = {
+  machine: 'Machine problem', needle: 'Needle', supplies: 'Thread, bobbin or supplies', leave: 'Leave', complaint: 'Complaint', other: 'Other',
+};
+
+/** /requests/{id}: raised on the floor (by a worker at a station) or by any account. */
+export interface FloorRequest {
+  id: string;
+  type: RequestType;
+  text: string;
+  fromName: string;
+  fromWorkerId?: string;
+  fromUid?: string;
+  dept: Dept | 'stores' | 'office';
+  machineId?: string;
+  leave?: { from: string; to: string; days: number };
+  /** Role that handles it, from the routing rules. */
+  to: Role;
+  urgent: boolean;
+  status: 'open' | 'accepted' | 'done' | 'rejected';
+  createdAt: string;
+  handledBy?: string;
+  handledAt?: string;
+  reply?: string;
+}
+
+/** /threads/{id}: a message or a task to a person or to a whole role. */
+export interface Thread {
+  id: string;
+  kind: 'message' | 'task';
+  subject: string;
+  from: { uid: string; name: string; role: Role };
+  to: { role?: Role; uid?: string; name: string };
+  urgent: boolean;
+  due?: string;
+  status: 'open' | 'done';
+  orderId?: string;
+  createdAt: string;
+  lastAt: string;
+  lastText: string;
+  doneBy?: string;
+}
+
+/** /threadMsgs/{threadId}/{pushId} */
+export interface ThreadMsg { by: string; name: string; text: string; at: string }
+
+/** /settings/routing: who handles each floor request. */
+export type Routing = Record<RequestType, Role>;
+export const DEFAULT_ROUTING: Routing = { machine: 'maintenance', needle: 'stores', supplies: 'stores', leave: 'admin', complaint: 'admin', other: 'admin' };
+
+/**
+ * Who may message whom. Everyone may write to the admin and the founder;
+ * the founder and admin may write to anyone.
+ */
+export const MESSAGE_RULES: Record<Role, Role[]> = {
+  admin: ['founder', 'sales', 'merch', 'planning', 'stores', 'maintenance', ...DEPTS],
+  founder: ['admin', 'sales', 'merch', 'planning', 'stores', 'maintenance', ...DEPTS],
+  maintenance: ['admin', 'founder', 'planning', 'stores', ...DEPTS],
+  merch: ['founder', 'admin', 'sales', 'planning', 'stores', ...DEPTS],
+  planning: ['founder', 'admin', 'merch', 'stores', 'maintenance', ...DEPTS],
+  sales: ['founder', 'admin', 'merch', 'stores'],
+  stores: ['founder', 'admin', 'merch', 'planning', 'maintenance', ...DEPTS],
+  pattern: ['admin', 'founder', 'planning', 'stores', 'maintenance', 'cutting', 'qc'],
+  cutting: ['admin', 'founder', 'planning', 'stores', 'maintenance', 'pattern', 'sewing'],
+  sewing: ['admin', 'founder', 'planning', 'stores', 'maintenance', 'cutting', 'finishing', 'qc'],
+  finishing: ['admin', 'founder', 'planning', 'stores', 'maintenance', 'sewing', 'qc'],
+  qc: ['admin', 'founder', 'planning', 'merch', ...DEPTS],
+};
+/** Roles that can give tasks (not just messages). */
+export const CAN_ASSIGN: Role[] = ['admin', 'founder', 'merch', 'planning'];
+
+/** One colour per department, used everywhere (validated categorical set). */
+export const DEPT_COLOUR: Record<Dept | 'ready' | 'delivered', string> = {
+  pattern: '#257de0', cutting: '#f47230', sewing: '#00b894', finishing: '#f2a600', qc: '#ee7fac', ready: '#008a17', delivered: '#8a8a8a',
+};

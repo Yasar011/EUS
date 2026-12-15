@@ -1,14 +1,15 @@
 // Inventory: every fabric roll and trim box has a code and a QR label. New
 // orders set stock aside and their pick list blinks here until stores hands
 // it over; scanning a box takes it off stock and records who took it.
-import { Plus, Printer, QrCode, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Boxes, IndianRupee, PackageOpen, Plus, Printer, QrCode, Search, TrendingUp, TriangleAlert } from 'lucide-react';
+import { useMemo, useState, useRef } from 'react';
 import { useAuth } from '../../auth';
 import { catalogue } from '../../data/catalogue';
 import { addItem, adjust, issue, receive } from '../actions';
 import { parseQr, qrText, type PickLine, type StockItem, type Unit, garmentLabel } from '../model';
 import { useFactory } from '../live';
 import { Btn, Field, PageHead, PrintPortal, Qr, Scanner, Section, Sheet, Stat, cx, inputCls, inr, time } from './kit';
+import { useDashMotion } from './motion';
 import { can } from './Workspace';
 
 type Pending = { jobId: string; orderId: string; line: PickLine; item?: StockItem };
@@ -54,20 +55,23 @@ export default function Inventory() {
     if (waiting && edit) setHanding(waiting); else setOpen(c.id);
   }
 
+  const root = useRef<HTMLDivElement>(null);
+  useDashMotion(root);
+
   return (
-    <div data-testid="inventory">
+    <div data-testid="inventory" ref={root}>
       <PageHead title="Inventory" sub="Fabric and trims, live for every department."
         actions={<>
           <Btn onClick={() => setPrinting(shown)} testId="print-labels"><Printer className="h-4 w-4" strokeWidth={1.5} />Print labels ({shown.length})</Btn>
           {edit && <Btn variant="solid" onClick={() => setAdding(true)} testId="add-item"><Plus className="h-4 w-4" />Add stock</Btn>}
         </>} />
 
-      <div className="mb-8 grid grid-cols-2 gap-6 md:grid-cols-5">
-        <Stat label="Items" value={list.length} />
-        <Stat label="Stock value at cost" value={inr(value)} testId="stock-value" />
-        <Stat label="At selling price" value={inr(retail)} />
-        <Stat label="Low or out" value={low.length} tone={low.length ? 'warning' : undefined} note={low.length ? 'Reorder soon' : 'All fine'} />
-        <Stat label="Orders to hand over" value={pendingJobs.length} tone={pendingJobs.length ? 'critical' : undefined} note={pendingJobs.length ? 'Blinking below' : 'Nothing waiting'} />
+      <div className="mb-5 grid grid-cols-2 gap-4 md:grid-cols-5">
+        <Stat label="Items" value={list.length} icon={Boxes} color="#257de0" />
+        <Stat label="Stock value at cost" value={inr(value)} testId="stock-value" icon={IndianRupee} color="#6a4ce2" />
+        <Stat label="At selling price" value={inr(retail)} icon={TrendingUp} color="#008a17" />
+        <Stat label="Low or out" value={low.length} tone={low.length ? 'warning' : undefined} note={low.length ? 'Reorder soon' : 'All fine'} icon={TriangleAlert} />
+        <Stat label="Orders to hand over" value={pendingJobs.length} tone={pendingJobs.length ? 'critical' : undefined} note={pendingJobs.length ? 'Blinking below' : 'Nothing waiting'} icon={PackageOpen} />
       </div>
 
       <Section title="Scan a box or roll">
@@ -76,7 +80,7 @@ export default function Inventory() {
       </Section>
 
       {pending.length > 0 && (
-        <Section title="New orders: hand these over" aside="Tap a line, or scan the box" className="mt-8">
+        <Section title="New orders: hand these over" aside="Tap a line, or scan the box" className="mt-5">
           <div className="space-y-5" data-testid="picks">
             {pendingJobs.map((jobId) => {
               const j = jobs[jobId];
@@ -102,15 +106,15 @@ export default function Inventory() {
         </Section>
       )}
 
-      <Section title="All stock" className="mt-8">
+      <Section title="All stock" className="mt-5">
         <div className="mb-4 flex flex-wrap items-center gap-3">
-          <div className="flex h-11 min-w-[240px] flex-1 items-center border border-line focus-within:border-ink">
+          <div className="flex h-11 min-w-[240px] flex-1 items-center rounded-lg border border-line focus-within:border-ink">
             <Search className="mx-3 h-4 w-4 text-ink/45" strokeWidth={1.5} aria-hidden />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search code, name, rack, supplier" className="h-full flex-1 bg-transparent text-[14px] outline-none" data-testid="inv-search" aria-label="Search stock" />
           </div>
           {(['all', 'fabric', 'trim', 'low'] as const).map((k) => (
             <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k} data-testid={`inv-filter-${k}`}
-              className={cx('h-11 border px-4 text-[13px]', kind === k ? 'border-ink bg-ink text-white' : 'border-line text-ink/75')}>
+              className={cx('h-10 rounded-full border px-4 text-[13px]', kind === k ? 'border-ink bg-ink text-white' : 'border-[#e4e2dc] bg-white text-ink/75')}>
               {{ all: 'All', fabric: 'Fabric', trim: 'Trims', low: 'Low stock' }[k]}
             </button>
           ))}
@@ -178,7 +182,7 @@ function ItemSheet({ code, onClose, edit, onPrint }: { code: string | null; onCl
     <Sheet open onClose={() => { reset(); onClose(); }} title={i.code} wide testId="item-sheet">
       <div className="grid gap-6 md:grid-cols-[1fr_auto]">
         <div>
-          <div className="font-serif text-[26px] leading-tight text-ink">{i.name}</div>
+          <div className="font-sans font-semibold tracking-[-0.02em] text-[26px] leading-tight text-ink">{i.name}</div>
           <dl className="mt-4 grid grid-cols-[130px_1fr] gap-y-1.5 text-[14px]">
             <dt className="text-ink/60">In stock</dt><dd className="tabular-nums" data-testid="item-qty">{fmtQty(i.qty)} {i.unit}</dd>
             <dt className="text-ink/60">Set aside</dt><dd className="tabular-nums">{fmtQty(i.reserved)} {i.unit}</dd>
@@ -220,7 +224,7 @@ function ItemSheet({ code, onClose, edit, onPrint }: { code: string | null; onCl
           <div className="md:col-span-3"><Btn variant="solid" testId="edit-save" onClick={async () => { await adjust(i, draft, user.name); reset(); }}>Save</Btn></div>
         </div>
       )}
-      <Section title="History" className="mt-8">
+      <Section title="History" className="mt-5">
         <ul className="text-[13px]">
           {history.map((m, k) => (
             <li key={k} className="grid grid-cols-[120px_1fr_auto] gap-3 border-b border-rule py-2">

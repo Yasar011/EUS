@@ -67,7 +67,14 @@ export function business(orders: Order[], jobs: Job[], events: Record<string, Re
     const pass = Object.values(events[j.id] ?? {}).filter((e) => e.action === 'pass').map((e) => e.at).sort().pop();
     return pass && pass.slice(0, 10) <= j.dueDate;
   });
+  // Last month up to the same day, so the trend compares like with like.
+  const prevFrom = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const prevTo = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate(), 23, 59, 59);
+  const prev = orders.filter((o) => { const d = new Date(o.createdAt); return d >= prevFrom && d <= prevTo; });
+  const pct = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
   const days = lastDays(now, 30);
+  const daysBefore = days.map((d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - 30));
+  const salesOn = (d: Date) => orders.filter((o) => ymd(new Date(o.createdAt)) === ymd(d)).reduce((s, o) => s + o.pricing.total, 0);
   const perDay = days.map((d) => ({ label: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), value: orders.filter((o) => ymd(new Date(o.createdAt)) === ymd(d)).length }));
   const salesByGarment: Record<string, number> = {};
   month.forEach((o) => o.items.forEach((i) => { salesByGarment[i.garmentTypeId] = (salesByGarment[i.garmentTypeId] ?? 0) + i.price; }));
@@ -79,6 +86,10 @@ export function business(orders: Order[], jobs: Job[], events: Record<string, Re
     stockValue: items.reduce((s, i) => s + i.qty * i.costPrice, 0),
     lowStock: items.filter((i) => i.qty - i.reserved <= i.reorderAt).length,
     perDay,
+    salesPerDay: days.map((d) => ({ label: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), value: salesOn(d) })),
+    salesBefore: daysBefore.map(salesOn),
+    ordersTrend: pct(month.length, prev.length),
+    salesTrend: pct(sales, prev.reduce((s, o) => s + o.pricing.total, 0)),
     salesByGarment,
   };
 }

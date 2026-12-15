@@ -2,16 +2,17 @@
 // what the customer has been told. Updates go out on WhatsApp or SMS and are
 // logged on the order, so the next person can see the conversation.
 import { CalendarClock, FileText, MessageCircle, PackageCheck, Phone, Printer, Search } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { useAuth } from '../../auth';
 import { useTechPack } from '../../components/TechPack';
 import { catalogue } from '../../data/catalogue';
 import { changeDueDate, markDelivered, sendUpdate } from '../actions';
 import { daysToDue, fmtMinutes } from '../flow';
-import { DEPTS, STAGE_NAME, qrText, type CustomerUpdate, type Job, type Stage, garmentLabel } from '../model';
+import { DEPTS, DEPT_COLOUR, STAGE_NAME, qrText, type CustomerUpdate, type Job, type Stage, garmentLabel } from '../model';
 import { useFactory } from '../live';
 import { criticalPath, type Milestone } from '../schedule';
-import { Btn, PageHead, PrintPortal, Qr, Section, Sheet, StateTag, Stat, cx, day, inputAuto, inputCls, inr, time } from './kit';
+import { StageChip, Btn, PageHead, PrintPortal, Qr, Section, Sheet, StateTag, Stat, cx, day, inputAuto, inr, time, textareaCls } from './kit';
+import { useDashMotion } from './motion';
 import { can, useNav } from './Workspace';
 
 const STAGES: Stage[] = [...DEPTS, 'ready', 'delivered'];
@@ -33,28 +34,31 @@ export default function Orders() {
   const risk = open_.filter((j) => { const d = daysToDue(j.dueDate, now); return d >= 0 && d <= 2; });
   const ready = Object.values(jobs).filter((j) => j.stage === 'ready');
 
+  const root = useRef<HTMLDivElement>(null);
+  useDashMotion(root);
+
   return (
-    <div data-testid="orders">
+    <div data-testid="orders" ref={root}>
       <PageHead title="Orders" sub="Every order, where it is, and what the customer knows." />
-      <div className="mb-8 grid grid-cols-2 gap-6 md:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
         <Stat label="In the workshop" value={open_.length} />
         <Stat label="Late" value={late.length} tone={late.length ? 'critical' : undefined} note={late.length ? 'Past the promised date' : 'None'} testId="stat-late" />
         <Stat label="Due in 2 days" value={risk.length} tone={risk.length ? 'warning' : undefined} note="Check they will make it" />
         <Stat label="Ready to hand over" value={ready.length} note={ready.length ? 'Tell the customer' : '—'} />
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="flex h-11 min-w-[240px] flex-1 items-center border border-line focus-within:border-ink">
+        <div className="flex h-11 min-w-[240px] flex-1 items-center rounded-lg border border-line bg-white focus-within:border-ink">
           <Search className="mx-3 h-4 w-4 text-ink/45" strokeWidth={1.5} aria-hidden />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search order, customer, style" className="h-full flex-1 bg-transparent text-[14px] outline-none" aria-label="Search orders" data-testid="orders-search" />
         </div>
         {(['open', ...STAGES, 'all'] as const).map((s) => (
           <button key={s} type="button" onClick={() => setStage(s)} aria-pressed={stage === s} data-testid={`orders-filter-${s}`}
-            className={cx('h-11 border px-3 text-[13px]', stage === s ? 'border-ink bg-ink text-white' : 'border-line text-ink/75')}>
+            className={cx('h-10 rounded-full border px-3.5 text-[13px]', stage === s ? 'border-ink bg-ink text-white' : 'border-[#e4e2dc] bg-white text-ink/75')}>
             {s === 'open' ? 'Open' : s === 'all' ? 'All' : STAGE_NAME[s]}
           </button>
         ))}
       </div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto rounded-xl border border-[#ebe9e4] bg-white px-4">
         <table className="w-full min-w-[760px] text-[14px]" data-testid="orders-table">
           <thead className="text-left text-[12px] text-ink/55">
             <tr className="border-b border-rule"><th className="py-2 font-normal">Order</th><th className="font-normal">Customer</th><th className="font-normal">Garment</th><th className="font-normal">Where</th><th className="font-normal">Promised</th><th className="font-normal">Last update to customer</th></tr>
@@ -69,7 +73,7 @@ export default function Orders() {
                   <td className="py-3 tabular-nums">{j.orderId}</td>
                   <td>{j.customerName}</td>
                   <td className="text-ink/75">{garmentLabel(j)}</td>
-                  <td>{STAGE_NAME[j.stage]}{j.running ? <span className="text-ink/55"> · {j.running.workerName}</span> : ''}{j.rework ? <span className="text-[#8a6100]"> · rework</span> : ''}</td>
+                  <td><StageChip label={STAGE_NAME[j.stage]} color={DEPT_COLOUR[j.stage]} />{j.running ? <span className="text-ink/55"> · {j.running.workerName}</span> : ''}{j.rework ? <span className="text-[#8a6100]"> · rework</span> : ''}</td>
                   <td><div className="tabular-nums">{day(j.dueDate)}</div>{j.stage !== 'delivered' && <StateTag state={j.stage === 'ready' ? 'done' : d < 0 ? 'late' : d <= 2 ? 'risk' : 'ok'} />}</td>
                   <td className="text-[13px] text-ink/60">{ups[0] ? `${day(ups[0].at)} · ${ups[0].text.slice(0, 48)}${ups[0].text.length > 48 ? '…' : ''}` : <span className="text-[#8a6100]">Not yet</span>}</td>
                 </tr>
@@ -137,7 +141,7 @@ function OrderSheet({ orderId, onClose }: { orderId: string | null; onClose: () 
     <Sheet open onClose={onClose} title={o.id} wide testId="order-sheet">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="font-serif text-[26px] leading-tight text-ink">{c?.name ?? job.customerName}</div>
+          <div className="font-sans font-semibold tracking-[-0.02em] text-[26px] leading-tight text-ink">{c?.name ?? job.customerName}</div>
           <div className="mt-1 text-[14px] text-ink/65">{style?.code} {garmentLabel(job)} · {job.colourName} · {inr(o.pricing.total)} ({inr(o.pricing.advancePaid)} paid)</div>
           <div className="mt-1 text-[14px] text-ink/65">Promised {day(job.dueDate)} · {o.delivery.mode === 'delivery' ? 'Delivery' : 'Pick up at the studio'}</div>
           {phone && <a href={`tel:+91${phone}`} className="mt-2 inline-flex items-center gap-1.5 text-[14px] text-ink underline-offset-4 hover:underline"><Phone className="h-4 w-4" strokeWidth={1.5} />+91 {phone}</a>}
@@ -161,7 +165,7 @@ function OrderSheet({ orderId, onClose }: { orderId: string | null; onClose: () 
         </ol>
       </Section>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-2">
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Section title="Tell the customer">
           {canTalk ? (
             <>
@@ -172,7 +176,7 @@ function OrderSheet({ orderId, onClose }: { orderId: string | null; onClose: () 
                   </button>
                 ))}
               </div>
-              <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} className={cx(inputCls, 'h-auto py-2')} placeholder="Write an update" data-testid="update-text" aria-label="Update to customer" />
+              <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} className={textareaCls} placeholder="Write an update" data-testid="update-text" aria-label="Update to customer" />
               <div className="mt-2 flex flex-wrap gap-2">
                 <Btn variant="solid" size="sm" disabled={!text.trim()} onClick={() => send('whatsapp')} testId="send-whatsapp"><MessageCircle className="h-3.5 w-3.5" />WhatsApp</Btn>
                 <Btn size="sm" disabled={!text.trim()} onClick={() => send('sms')} testId="send-sms">SMS</Btn>

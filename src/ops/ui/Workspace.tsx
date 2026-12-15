@@ -1,35 +1,44 @@
-// The signed-in shell for everyone except the sales studio: a quiet header with
-// the screens this person may use, and the screen itself.
-import { LogOut, Menu, X } from 'lucide-react';
+// The signed-in shell: a dark sidebar with the screens this person may use,
+// unread and urgent counts, and the screen itself on a light grey workspace.
+import {
+  Boxes, Wrench, CalendarRange, ClipboardList, Factory, LayoutDashboard, LogOut, Menu, MessageSquare, Shirt, Users, X,
+} from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { useAuth } from '../../auth';
 import { DEPTS, ROLE_NAME, type Dept, type Role } from '../model';
 import { useFactory } from '../live';
-import { cx } from './kit';
+import { Avatar, cx } from './kit';
 
 const Overview = lazy(() => import('./Overview'));
+const SalesHome = lazy(() => import('./SalesHome'));
 const Orders = lazy(() => import('./Orders'));
 const Planning = lazy(() => import('./Planning'));
 const Inventory = lazy(() => import('./Inventory'));
 const Station = lazy(() => import('./Station'));
 const People = lazy(() => import('./People'));
+const Inbox = lazy(() => import('./Inbox'));
+const Maintenance = lazy(() => import('./Maintenance'));
 
-export type Tab = 'overview' | 'orders' | 'planning' | 'floor' | 'inventory' | 'people' | 'studio';
+export type Tab = 'overview' | 'inbox' | 'orders' | 'planning' | 'floor' | 'inventory' | 'maintenance' | 'people' | 'studio';
 
 export const TAB_NAME: Record<Tab, string> = {
-  overview: 'Dashboard', orders: 'Orders', planning: 'Planning', floor: 'Production', inventory: 'Inventory', people: 'People', studio: 'Studio',
+  overview: 'Dashboard', inbox: 'Messages', orders: 'Orders', planning: 'Planning', floor: 'Production', inventory: 'Inventory', maintenance: 'Maintenance', people: 'People and rules', studio: 'Studio',
+};
+const TAB_ICON: Record<Tab, typeof Menu> = {
+  overview: LayoutDashboard, inbox: MessageSquare, orders: ClipboardList, planning: CalendarRange, floor: Factory, inventory: Boxes, maintenance: Wrench, people: Users, studio: Shirt,
 };
 
 /** What each role can open. The database rules enforce the same on the server. */
 export const ROLE_TABS: Record<Role, Tab[]> = {
-  admin: ['overview', 'orders', 'planning', 'floor', 'inventory', 'people', 'studio'],
-  founder: ['overview', 'orders', 'planning', 'floor', 'inventory', 'studio'],
-  merch: ['orders', 'overview'],
-  planning: ['planning', 'orders', 'floor'],
-  stores: ['inventory', 'orders'],
-  sales: ['studio'],
-  pattern: ['floor'], cutting: ['floor'], sewing: ['floor'], finishing: ['floor'], qc: ['floor'],
+  admin: ['overview', 'inbox', 'orders', 'planning', 'floor', 'inventory', 'maintenance', 'people', 'studio'],
+  founder: ['overview', 'inbox', 'orders', 'planning', 'floor', 'inventory', 'maintenance', 'studio'],
+  maintenance: ['maintenance', 'inbox'],
+  merch: ['overview', 'inbox', 'orders'],
+  planning: ['planning', 'inbox', 'orders', 'floor'],
+  stores: ['inventory', 'inbox', 'orders'],
+  sales: ['overview', 'studio', 'inbox'],
+  pattern: ['floor', 'inbox'], cutting: ['floor', 'inbox'], sewing: ['floor', 'inbox'], finishing: ['floor', 'inbox'], qc: ['floor', 'inbox'],
 };
 
 /** What a role may change (not just see). */
@@ -41,63 +50,125 @@ export const can = {
   manageStaff: (r: Role) => r === 'admin',
 };
 
-export const useNav = create<{ tab: Tab | null; openOrder: string | null; go: (t: Tab, order?: string | null) => void }>((set) => ({
+// The last screen is remembered per person, so a refreshed iPad comes back to it.
+const tabKey = (uid: string) => `eos-tab:${uid}`;
+const savedTab = (uid: string): Tab | null => { try { return (localStorage.getItem(tabKey(uid)) as Tab) || null; } catch { return null; } };
+
+export const useNav = create<{ uid: string | null; tab: Tab | null; openOrder: string | null; go: (t: Tab, order?: string | null) => void }>((set, get) => ({
+  uid: null,
   tab: null,
   openOrder: null,
-  go: (tab, openOrder = null) => set({ tab, openOrder }),
+  go: (tab, openOrder = null) => {
+    const uid = get().uid;
+    if (uid) try { localStorage.setItem(tabKey(uid), tab); } catch { /* ignore */ }
+    set({ tab, openOrder });
+  },
 }));
+
+/** Unread messages and open requests for me, for the badge. */
+export function useInboxCount(): { unread: number; urgent: number } {
+  const user = useAuth((s) => s.user);
+  const { threads, reads, requests } = useFactory();
+  if (!user) return { unread: 0, urgent: 0 };
+  // Unread: addressed to me (or my role), or sent by me and answered since I last looked.
+  const unreadT = Object.values(threads).filter((t) =>
+    t.status === 'open' && (t.to.uid === user.uid || t.to.role === user.role || t.from.uid === user.uid) && (!reads[t.id] || reads[t.id] < t.lastAt));
+  const reqs = Object.values(requests).filter((r) => r.status === 'open' && (r.to === user.role || user.role === 'admin'));
+  return { unread: unreadT.length + reqs.length, urgent: unreadT.filter((t) => t.urgent).length + reqs.filter((r) => r.urgent).length };
+}
 
 export function Workspace({ studio }: { studio: React.ReactNode }) {
   const user = useAuth((s) => s.user)!;
   const signOut = useAuth((s) => s.signOut);
   const loaded = useFactory((s) => s.loaded);
   const tabs = ROLE_TABS[user.role];
-  const { tab: picked, go } = useNav();
+  const { tab: navTab, go, uid: navUid } = useNav();
+  const picked = navUid === user.uid ? navTab : savedTab(user.uid);
+  useEffect(() => { if (navUid !== user.uid) useNav.setState({ uid: user.uid, tab: savedTab(user.uid), openOrder: null }); }, [navUid, user.uid]);
   const tab = picked && tabs.includes(picked) ? picked : tabs[0];
   const [menu, setMenu] = useState(false);
+  const inbox = useInboxCount();
 
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
 
   if (tab === 'studio') return <>{studio}</>;
   const isDept = (DEPTS as string[]).includes(user.role);
+  const label = (t: Tab) => (t === 'floor' && isDept ? ROLE_NAME[user.role] : t === 'overview' && user.role === 'sales' ? 'My dashboard' : TAB_NAME[t]);
+
+  const nav = (
+    <nav className="flex flex-col gap-1" aria-label="Screens">
+      {tabs.map((t) => {
+        const Icon = TAB_ICON[t];
+        const active = t === tab;
+        return (
+          <button key={t} type="button" onClick={() => { go(t); setMenu(false); }} aria-current={active ? 'page' : undefined} data-testid={`tab-${t}`}
+            className={cx('flex h-11 items-center gap-3 rounded-lg px-3 text-left text-[14px] transition-colors',
+              active ? 'bg-brand text-ink' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
+            <Icon className="h-[18px] w-[18px]" strokeWidth={1.7} />
+            <span className="flex-1">{label(t)}</span>
+            {t === 'inbox' && inbox.unread > 0 && (
+              <span className={cx('min-w-[22px] rounded-full px-1.5 text-center text-[11px] font-medium leading-[20px]', inbox.urgent ? 'bg-[#dc3c3d] text-white' : active ? 'bg-ink text-white' : 'bg-white/20 text-white')} data-testid="inbox-badge">
+                {inbox.unread}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </nav>
+  );
+  const me = (
+    <div className="flex items-center gap-3 border-t border-white/10 pt-4">
+      <Avatar name={user.name} color="#f9c405" size={34} />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[13px] text-white" data-testid="ws-user">{user.name}</div>
+        <div className="truncate text-[11px] text-white/55">{ROLE_NAME[user.role]}</div>
+      </div>
+      <button type="button" onClick={signOut} className="grid h-10 w-10 place-items-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white" aria-label="Sign out" title="Sign out" data-testid="sign-out">
+        <LogOut className="h-[18px] w-[18px]" strokeWidth={1.7} />
+      </button>
+    </div>
+  );
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-white" data-testid="workspace">
-      <header className="sticky top-0 z-30 border-b border-rule bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-[64px] max-w-[1400px] items-center gap-4 px-4 md:px-8">
-          <button type="button" className="grid h-11 w-11 place-items-center -ml-2 lg:hidden" onClick={() => setMenu((m) => !m)} aria-label="Menu" aria-expanded={menu} data-testid="ws-menu">
-            {menu ? <X className="h-5 w-5" strokeWidth={1.3} /> : <Menu className="h-5 w-5" strokeWidth={1.3} />}
-          </button>
-          <div className="select-none text-[17px] font-medium leading-none tracking-[0.16em] text-ink">
-            EUDAEMON<span className="ml-2 text-[11px] tracking-[0.4em] text-ink/55">EOS</span>
-          </div>
-          <nav className={cx('lg:ml-6 lg:flex lg:items-center lg:gap-1', menu ? 'absolute inset-x-0 top-[64px] flex flex-col border-b border-rule bg-white px-4 py-2' : 'hidden')} aria-label="Screens">
-            {tabs.length > 1 && tabs.map((t) => (
-              <button key={t} type="button" onClick={() => { go(t); setMenu(false); }} aria-current={t === tab ? 'page' : undefined} data-testid={`tab-${t}`}
-                className={cx('h-11 px-3 text-left text-[14px] text-ink/70 hover:text-ink', t === tab && 'text-ink underline decoration-brand decoration-2 underline-offset-[10px]')}>
-                {t === 'floor' && isDept ? ROLE_NAME[user.role] : TAB_NAME[t]}
-              </button>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-3 text-[13px]">
-            <span className="hidden text-ink/60 sm:inline" data-testid="ws-user">{user.name} · {ROLE_NAME[user.role]}</span>
-            <button type="button" onClick={signOut} className="inline-flex h-11 items-center gap-1.5 text-ink/70 hover:text-ink" data-testid="sign-out">
-              <LogOut className="h-4 w-4" strokeWidth={1.5} />Sign out
-            </button>
-          </div>
+    <div className="min-h-[100dvh] bg-[#f6f5f2]" data-testid="workspace">
+      {/* Sidebar on wide screens */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[232px] flex-col bg-[#262626] px-4 pb-5 pt-6 lg:flex">
+        <div className="mb-8 px-2 leading-none text-white">
+          <div className="text-[17px] font-medium tracking-[0.16em]">EUDAEMON</div>
+          <div className="mt-1.5 text-[10px] tracking-[0.5em] text-brand">EOS</div>
         </div>
-      </header>
-      <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-16 pt-8 md:px-8">
-        {!loaded ? <Loading /> : (
-          <Suspense fallback={<Loading />}>
-            {tab === 'overview' && <Overview />}
-            {tab === 'orders' && <Orders />}
-            {tab === 'planning' && <Planning />}
-            {tab === 'floor' && <Station />}
-            {tab === 'inventory' && <Inventory />}
-            {tab === 'people' && <People />}
-          </Suspense>
+        <div className="flex-1 overflow-y-auto">{nav}</div>
+        {me}
+      </aside>
+      {/* Top bar on the iPad in portrait and phones */}
+      <header className="sticky top-0 z-30 flex h-[60px] items-center gap-3 bg-[#262626] px-4 text-white lg:hidden">
+        <button type="button" className="grid h-11 w-11 place-items-center -ml-2" onClick={() => setMenu((m) => !m)} aria-label="Menu" aria-expanded={menu} data-testid="ws-menu">
+          {menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        </button>
+        <div className="text-[16px] font-medium tracking-[0.16em]">EUDAEMON<span className="ml-2 text-[10px] tracking-[0.4em] text-brand">EOS</span></div>
+        <div className="ml-auto text-[13px] text-white/70">{label(tab)}</div>
+        {inbox.unread > 0 && tab !== 'inbox' && (
+          <button type="button" onClick={() => go('inbox')} className={cx('rounded-full px-2 text-[12px] leading-[22px]', inbox.urgent ? 'bg-[#dc3c3d]' : 'bg-white/20')} aria-label={`${inbox.unread} new messages`}>{inbox.unread}</button>
         )}
+      </header>
+      {menu && (
+        <div className="fixed inset-x-0 top-[60px] z-30 bg-[#262626] px-4 pb-4 lg:hidden">{nav}<div className="mt-3">{me}</div></div>
+      )}
+      <main className="w-full px-4 pb-16 pt-6 md:px-8 lg:pl-[264px] lg:pr-8 lg:pt-8">
+        <div className="mx-auto max-w-[1320px]">
+          {!loaded ? <Loading /> : (
+            <Suspense fallback={<Loading />}>
+              {tab === 'overview' && (user.role === 'sales' ? <SalesHome /> : <Overview />)}
+              {tab === 'inbox' && <Inbox />}
+              {tab === 'orders' && <Orders />}
+              {tab === 'planning' && <Planning />}
+              {tab === 'floor' && <Station />}
+              {tab === 'inventory' && <Inventory />}
+              {tab === 'maintenance' && <Maintenance />}
+              {tab === 'people' && <People />}
+            </Suspense>
+          )}
+        </div>
       </main>
     </div>
   );

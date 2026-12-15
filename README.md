@@ -78,11 +78,16 @@ After the studio takes an order, the rest of Eudaemon works on it in the same ap
 |---|---|---|
 | Admin | Everything | Adds sign-in accounts and floor workers, prints badges, sets lines and standard minutes |
 | Founder | Dashboard, orders, planning, production, inventory, studio | Watches the business; can talk to customers |
-| Sales | The studio | Takes orders |
+| Sales | My dashboard, studio, messages | Takes orders; sees their sales, where their customers' garments are, and fabrics running out |
 | Merchandising | Orders, dashboard | Tracks every order and its critical path, sends WhatsApp/SMS updates (logged), moves promised dates, marks handed over |
 | Planning | Planning board, orders, production | Loads orders onto sewing lines (drag, or **Plan waiting**), edits capacity and standard minutes |
 | Inventory (stores) | Inventory, orders | Adds fabric and trims (cost and selling price, place, supplier), prints QR labels, hands material to orders, counts stock |
-| Pattern, Cutting, Sewing, Finishing, Quality check | Their department | Pick who is working (or scan their badge), scan the job card to **start**, scan again to **end**. QC passes or sends back with a reason |
+| Maintenance | Maintenance, messages | Sees every machine (running or stopped), fixes breakdowns reported from the floor, logs services, tracks time lost |
+| Pattern, Cutting, Sewing, Finishing, Quality check | Their department | Each worker scans their **badge** and gets their own dashboard: pieces and hours today, efficiency this week, the job they are on. Scan the job card to **start**, scan again to **end**. Big buttons: **machine problem** (or scan the machine's QR), **need a needle**, **thread or supplies**, **apply for leave**, **complaint**. They see the answer on the same screen. QC passes or sends back with a reason |
+
+**Messages and tasks.** Everyone has a Messages screen. People write to a team or a person, as the rules allow (for example, merchandising can write to the founder and mark it **urgent**: it shows in red at the top of the founder's dashboard until it is read). The founder, admin, merchandising and planning can also give **tasks** with a due date; the receiver marks them done. **Floor requests** go to the team the routing rules name: machine problems to maintenance, needles and supplies to inventory, leave and complaints to the admin. The admin can change this under **People and rules**, which also shows who can message whom and what each role can open.
+
+**Dashboards** use one colour per department everywhere (pattern blue, cutting orange, sewing teal, finishing yellow, QC pink, ready green). They have a sales trend line against the 30 days before, a donut of sales by garment, orders per day, garments per department, and trend arrows against last month. Cards rise in, bars grow and numbers count up (GSAP); nothing moves for people who turn on reduced motion.
 
 How an order moves:
 
@@ -124,6 +129,10 @@ Turning an account off signs it out on every device at once. To reset a password
 | `picks/{job}/{code}` | What each order needs from stores, and who took it |
 | `stock/items/{code}`, `stock/moves/{id}` | Stock with cost and selling price; every movement (append only) |
 | `workers/{id}` | People on the floor (badge QR) |
+| `machines/{id}`, `machineLog/{id}` | Machines (QR sticker), running or stopped, service dates and history |
+| `requests/{id}` | Floor requests: machine, needle, supplies, leave, complaint |
+| `threads/{id}`, `threadMsgs/{id}`, `reads/{uid}` | Messages and tasks, and what each person has read (private to them) |
+| `settings/routing` | Which team handles each kind of request |
 | `planning/lines`, `planning/sam`, `planning/assign` | Lines, standard minutes, the plan |
 
 ### Offline demo accounts
@@ -132,7 +141,7 @@ Turning an account off signs it out on every device at once. To reset a password
 |---|---|
 | `admin` | Admin |
 | `manik` | Founder |
-| `sales`, `merch`, `planning`, `stores` | Studio, merchandising, planning, inventory |
+| `sales`, `merch`, `planning`, `stores`, `maintenance` | Studio, merchandising, planning, inventory, maintenance |
 | `pattern`, `cutting`, `sewing`, `finishing`, `qc` | Departments |
 
 The passwords are shared privately and are **not** in this repository. `src/ops/seed.ts` keeps only SHA-256 fingerprints of them. **People > Reset demo data** starts the demo again.

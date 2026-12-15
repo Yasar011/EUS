@@ -96,7 +96,7 @@ export default function Planning() {
         <span className="text-ink/55">Lighter part of a bar = already sewn</span>
       </div>
 
-      <div className="overflow-x-auto border border-rule" ref={board} data-testid="board">
+      <div className="overflow-x-auto rounded-xl border border-[#ebe9e4] bg-white" ref={board} data-testid="board">
         <div style={{ width: 220 + DAY_W * plan.days.length }}>
           <div className="flex border-b border-rule text-[11px] text-ink/60">
             <div className="sticky left-0 z-10 w-[220px] shrink-0 bg-white px-3 py-2">Line · capacity a day</div>
@@ -175,7 +175,7 @@ export default function Planning() {
         </div>
       </div>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-2">
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Section title={`Waiting to be planned · ${plan.unplanned.length}`} aside={editable ? 'Drag onto a line, or use Plan waiting' : undefined}>
           <ul className="space-y-2" data-testid="unplanned">
             {plan.unplanned.map((id) => {

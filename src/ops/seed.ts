@@ -7,7 +7,7 @@ import { buttonsNeeded } from '../logic/stock';
 import { totalPrice } from '../logic/pricing';
 import type { Customer, GarmentTypeId, Order, Selection } from '../types';
 import { codeFor, newOrderPatch, statusFor } from './flow';
-import { DEPTS, jobIdFor, type Assignment, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type StaffUser, type StockItem, type StockMove, type Worker } from './model';
+import { DEFAULT_ROUTING, DEPTS, jobIdFor, type Assignment, type FloorRequest, type Machine, type Thread, type ThreadMsg, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type StaffUser, type StockItem, type StockMove, type Worker } from './model';
 
 export const DEFAULT_LINES: Line[] = [
   { id: 'pattern-1', name: 'Pattern table', dept: 'pattern', people: 1, minutesPerDay: 480, efficiency: 90 },
@@ -38,6 +38,7 @@ export const DEFAULT_WORKERS: Worker[] = [
   { id: 'W-010', name: 'Raju', dept: 'finishing', active: true },
   { id: 'W-011', name: 'Kavita', dept: 'qc', active: true },
   { id: 'W-012', name: 'Deepak', dept: 'stores', active: true },
+  { id: 'W-013', name: 'Suresh', dept: 'maintenance', active: true },
 ];
 
 const CATEGORY: Record<string, string> = { shirt: 'Shirting', jacket: 'Suiting', trouser: 'Trousering' };
@@ -69,6 +70,20 @@ const TRIMS: Omit<StockItem, 'code' | 'createdAt' | 'createdBy' | 'reserved'>[] 
 const BUTTON_COST: Record<string, [number, number]> = {
   'btn-mop': [35, 90], 'btn-smoked': [45, 120], 'btn-horn': [70, 180], 'btn-corozo': [40, 110], 'btn-metal': [60, 160],
 };
+
+export const DEFAULT_MACHINES: Machine[] = [
+  { id: 'M-001', name: 'Plotter and pattern table', dept: 'pattern', status: 'ok', location: 'Pattern room' },
+  { id: 'M-002', name: 'Straight knife cutter', dept: 'cutting', status: 'ok', location: 'Cutting table' },
+  { id: 'M-003', name: 'Lockstitch, Juki DDL-8700 (1)', dept: 'sewing', status: 'ok', location: 'Line A' },
+  { id: 'M-004', name: 'Lockstitch, Juki DDL-8700 (2)', dept: 'sewing', status: 'ok', location: 'Line A' },
+  { id: 'M-005', name: 'Overlock, 4 thread', dept: 'sewing', status: 'ok', location: 'Line A' },
+  { id: 'M-006', name: 'Lockstitch, Juki DDL-8700 (3)', dept: 'sewing', status: 'ok', location: 'Line B' },
+  { id: 'M-007', name: 'Blind stitch (hemming)', dept: 'sewing', status: 'ok', location: 'Line B' },
+  { id: 'M-008', name: 'Pick stitch (edge)', dept: 'sewing', status: 'ok', location: 'Line B' },
+  { id: 'M-009', name: 'Buttonhole machine', dept: 'finishing', status: 'ok', location: 'Finishing' },
+  { id: 'M-010', name: 'Button sewing machine', dept: 'finishing', status: 'ok', location: 'Finishing' },
+  { id: 'M-011', name: 'Steam press and vacuum table', dept: 'finishing', status: 'ok', location: 'Finishing' },
+];
 
 /** Every catalogue colour becomes a fabric roll code; buttons and trims get trim codes. */
 export function startingStock(by: string, at: string): StockItem[] {
@@ -107,8 +122,14 @@ export function firstRunData(by: string): Record<string, unknown> {
     'counters/fabric': stock.filter((s) => s.kind === 'fabric').length,
     'counters/trim': stock.filter((s) => s.kind === 'trim').length,
     'counters/worker': DEFAULT_WORKERS.length,
+    'counters/machine': DEFAULT_MACHINES.length,
+    'settings/routing': DEFAULT_ROUTING,
   };
   stock.forEach((s) => { patch[`stock/items/${s.code}`] = s; });
+  // One key per machine: the rules allow the admin to create each machine, not to replace the list.
+  DEFAULT_MACHINES.forEach((m, i) => {
+    patch[`machines/${m.id}`] = { ...m, serviceDays: m.dept === 'sewing' ? 30 : 60, lastService: new Date(Date.now() - (5 + i * 5) * 86400000).toISOString() };
+  });
   return patch;
 }
 
@@ -122,6 +143,7 @@ const DEMO_ACCOUNTS: { username: string; name: string; role: StaffUser['role']; 
   { username: 'sales', name: 'Sales studio', role: 'sales', hash: '7d0a306e157f89556b2fd12988ca72f10a370cd6a9ca44201ca7d49bae2aef4a' },
   { username: 'merch', name: 'Merchandising', role: 'merch', hash: 'a15dfd71a38c92dcfd7e158a08669eb524d679a2d41d2dd90934543a16009e06' },
   { username: 'planning', name: 'Planning', role: 'planning', hash: '30be7ee2c41c8c17715cb391d1a04a35154d50f3074d348307742e64e7976468' },
+  { username: 'maintenance', name: 'Maintenance', role: 'maintenance', hash: '4dfa51b74a94b5c9a9dd7c7ff83ab945138c2ae78d265be96e60d0ad84d14c38' },
   { username: 'stores', name: 'Inventory', role: 'stores', hash: 'a57a447e0b5ba7e34f02c75cd2eb8a7837fdf9ac6b81218e1b2e476427fb518d' },
   { username: 'pattern', name: 'Pattern room', role: 'pattern', hash: 'eb9ebef03d034c6b3c3b9f30918d927dbc76918303ddd854484aa340fd0b7af1' },
   { username: 'cutting', name: 'Cutting room', role: 'cutting', hash: 'c8e1b5f5de49f2f910f8642c95fe47e64bf68a6e6e180d81ca3ee09554bbf5f9' },
@@ -293,6 +315,32 @@ export function localSeed(now = new Date()): Record<string, unknown> {
       assign[jobId] = { line, seq: ++seqs[line] };
     }
   });
+  // A few messages, tasks and floor requests, so the inbox is not empty.
+  const ago = (h: number) => new Date(now.getTime() - h * 3600000).toISOString();
+  const who = (role: StaffUser['role']) => { const i = DEMO_ACCOUNTS.findIndex((a) => a.role === role); return { uid: `u-demo-${i + 1}`, name: DEMO_ACCOUNTS[i].name, role }; };
+  const threads: [Thread, ThreadMsg[]][] = [
+    [{ id: 't1', kind: 'message', subject: 'Kabir needs his trousers two days early', from: who('merch'), to: { role: 'founder', name: 'Founder' }, urgent: true, status: 'open', orderId: `EUD-${String(now.getFullYear()).slice(2)}${String(now.getMonth() + 1).padStart(2, '0')}-0006`, createdAt: ago(3), lastAt: ago(3), lastText: '' },
+      [{ by: who('merch').uid, name: 'Merchandising', text: 'He is travelling on Friday. Can we move his trousers ahead of the queue? Planning says Line A is full until Thursday.', at: ago(3) }]],
+    [{ id: 't2', kind: 'task', subject: 'Put the jacket orders first on Line B this week', from: who('founder'), to: { role: 'planning', name: 'Planning' }, urgent: false, due: new Date(now.getTime() + 2 * 86400000).toISOString().slice(0, 10), status: 'open', createdAt: ago(26), lastAt: ago(20), lastText: '' },
+      [{ by: who('founder').uid, name: 'Manik', text: 'The wedding season jackets come first. Shirts can wait a day.', at: ago(26) }, { by: who('planning').uid, name: 'Planning', text: 'Noted. I will move them after today’s run.', at: ago(20) }]],
+    [{ id: 't3', kind: 'message', subject: 'Navy corozo buttons are out', from: who('stores'), to: { role: 'merch', name: 'Merchandising' }, urgent: false, status: 'open', createdAt: ago(30), lastAt: ago(30), lastText: '' },
+      [{ by: who('stores').uid, name: 'Inventory', text: 'Supplier delivers Monday. Please tell customers who chose navy corozo.', at: ago(30) }]],
+  ];
+  threads.forEach(([t, msgs]) => {
+    t.lastText = msgs[msgs.length - 1].text;
+    put({ [`threads/${t.id}`]: t });
+    msgs.forEach((m, i) => put({ [`threadMsgs/${t.id}/m${i}`]: m }));
+  });
+  const reqs: FloorRequest[] = [
+    { id: 'r1', type: 'machine', text: 'Thread keeps breaking, tension knob loose', fromName: 'Lakshmi', fromWorkerId: 'W-006', dept: 'sewing', machineId: 'M-006', to: 'maintenance', urgent: true, status: 'open', createdAt: ago(1.5) },
+    { id: 'r2', type: 'needle', text: 'Size 90/14 needles, 5 pieces', fromName: 'Anil', fromWorkerId: 'W-003', dept: 'sewing', machineId: 'M-003', to: 'stores', urgent: false, status: 'open', createdAt: ago(0.7) },
+    { id: 'r3', type: 'leave', text: 'Sister’s wedding', fromName: 'Farida', fromWorkerId: 'W-004', dept: 'sewing', leave: { from: new Date(now.getTime() + 6 * 86400000).toISOString().slice(0, 10), to: new Date(now.getTime() + 8 * 86400000).toISOString().slice(0, 10), days: 3 }, to: 'admin', urgent: false, status: 'open', createdAt: ago(5) },
+    { id: 'r5', type: 'machine', text: 'Belt slipping', fromName: 'Meena', fromWorkerId: 'W-009', dept: 'finishing', machineId: 'M-009', to: 'maintenance', urgent: false, status: 'done', createdAt: ago(50), handledBy: 'Maintenance', handledAt: ago(47.5), reply: 'Belt replaced.' },
+    { id: 'r4', type: 'supplies', text: 'Bobbins for Line B', fromName: 'Joseph', fromWorkerId: 'W-005', dept: 'sewing', to: 'stores', urgent: false, status: 'done', createdAt: ago(28), handledBy: 'Inventory', handledAt: ago(27), reply: 'Ten bobbins sent.' },
+  ];
+  reqs.forEach((r) => put({ [`requests/${r.id}`]: r }));
+  put({ 'machines/M-006/status': 'down', 'machines/M-006/downSince': ago(1.5) });
+
   put({ 'planning/assign': assign, 'counters/orders': { [`${String(now.getFullYear()).slice(2)}${String(now.getMonth() + 1).padStart(2, '0')}`]: n } });
   return tree;
 }

@@ -43,7 +43,7 @@ function Header({ onStock, onOrders }: { onStock: () => void; onOrders: () => vo
           <div className="absolute left-4 top-[60px] z-40 flex min-w-[200px] flex-col border border-rule bg-white py-2 shadow-[0_8px_24px_rgba(0,0,0,.06)] md:left-9" role="menu">
             <button type="button" role="menuitem" className={cx(link, 'px-5 text-left')} onClick={() => { setStaff(false); onStock(); }} data-testid="open-stock">{en.stock}</button>
             <button type="button" role="menuitem" className={cx(link, 'px-5 text-left')} onClick={() => { setStaff(false); onOrders(); }} data-testid="open-orders">{en.orders}</button>
-            {role && role !== 'sales' && (
+            {role && (
               <button type="button" role="menuitem" className={cx(link, 'px-5 text-left')} onClick={() => { setStaff(false); useNav.getState().go(ROLE_TABS[role][0]); }} data-testid="back-workspace">Back to dashboard</button>
             )}
             <div className="mx-5 my-1 h-px bg-rule" />
@@ -256,7 +256,7 @@ export default function App() {
   // Live factory data for whoever is signed in (the studio needs stock and order numbers too).
   useEffect(() => {
     if (!user) return;
-    startFactorySync();
+    startFactorySync(user.uid);
     return () => stopFactorySync();
   }, [user?.uid]);
   // The film plays first when the app opens, then again whenever the iPad is left alone.
@@ -266,8 +266,8 @@ export default function App() {
   const close = useCallback(() => { setFilm(false); resetIdle(); }, [resetIdle]);
   return (
     <>
-      {!ready ? <Splash /> : !user ? <Login /> : user.role === 'sales' ? <Studio /> : <Workspace studio={<Studio />} />}
-      {user && user.role !== 'sales' && <TechPackHost />}
+      {!ready ? <Splash /> : !user ? <Login /> : <Workspace studio={<Studio />} />}
+      {user && <TechPackHost />}
       <IntroFilm open={film} onClose={close} />
     </>
   );
@@ -325,7 +325,6 @@ function Studio() {
       </div>
       <Toasts />
       <StockPanel open={stockOpen} onClose={() => setStockOpen(false)} />
-      <TechPackHost />
       <OrdersPanel open={ordersOpen} onClose={() => setOrdersOpen(false)} />
     </MotionConfig>
   );

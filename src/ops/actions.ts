@@ -1,6 +1,7 @@
 // Every write the factory screens make. Each one is a single multi-path
 // update, so a dropped connection never leaves half a change behind.
 import { db } from './db';
+import type { FloorRequest, Machine, Role, Routing, Thread, ThreadMsg } from './model';
 import { codeFor, failJob, issuePatch, receivePatch, scanJob } from './flow';
 import type { Assignment, CustomerUpdate, Dept, Job, JobEvent, Line, PickLine, SamTable, StockItem, StockMove, Worker } from './model';
 
@@ -89,3 +90,71 @@ export async function setWorker(id: string, patch: Partial<Worker>) {
 }
 export async function setUserActive(uid: string, active: boolean) { await db().set(`users/${uid}/active`, active); }
 export async function setUserRole(uid: string, role: string) { await db().set(`users/${uid}/role`, role); }
+
+// ── Floor requests, machines, messages and tasks ─────────────────
+
+
+export async function raiseRequest(r: Omit<FloorRequest, 'id' | 'status' | 'createdAt' | 'to'>, routing: Routing): Promise<FloorRequest> {
+  const id = db().newKey();
+  const req: FloorRequest = { ...r, id, to: routing[r.type] ?? 'admin', status: 'open', createdAt: new Date().toISOString() };
+  const patch: Record<string, unknown> = { [`requests/${id}`]: clean(req) };
+  // A broken machine is marked down at once, so planning and the dashboard see it.
+  if (r.type === 'machine' && r.machineId) { patch[`machines/${r.machineId}/status`] = 'down'; patch[`machines/${r.machineId}/downSince`] = req.createdAt; }
+  await db().update('', patch);
+  return req;
+}
+
+export async function handleRequest(r: FloorRequest, status: FloorRequest['status'], by: string, reply?: string) {
+  const patch: Record<string, unknown> = {
+    [`requests/${r.id}/status`]: status, [`requests/${r.id}/handledBy`]: by, [`requests/${r.id}/handledAt`]: new Date().toISOString(),
+    ...(reply ? { [`requests/${r.id}/reply`]: reply } : {}),
+  };
+  if (r.type === 'machine' && r.machineId && status === 'done') { patch[`machines/${r.machineId}/status`] = 'ok'; patch[`machines/${r.machineId}/downSince`] = null; }
+  await db().update('', patch);
+}
+
+export async function addMachine(m: Omit<Machine, 'id' | 'status'>): Promise<Machine> {
+  const n = (await db().transaction<number>('counters/machine', (c) => (c ?? 0) + 1)) ?? 1;
+  const mc: Machine = { ...m, id: `M-${String(n).padStart(3, '0')}`, status: 'ok' };
+  await db().set(`machines/${mc.id}`, clean(mc));
+  return mc;
+}
+export async function setMachine(id: string, patch: Partial<Machine>) { await db().update(`machines/${id}`, clean(patch) as Record<string, unknown>); }
+export async function saveRouting(r: Routing) { await db().set('settings/routing', r); }
+
+export async function startThread(t: Omit<Thread, 'id' | 'createdAt' | 'lastAt' | 'lastText' | 'status'>, text: string): Promise<string> {
+  const id = db().newKey();
+  const at = new Date().toISOString();
+  const thread: Thread = { ...t, id, status: 'open', createdAt: at, lastAt: at, lastText: text };
+  const msg: ThreadMsg = { by: t.from.uid, name: t.from.name, text, at };
+  await db().update('', { [`threads/${id}`]: clean(thread), [`threadMsgs/${id}/${db().newKey()}`]: msg, [`reads/${t.from.uid}/${id}`]: at });
+  return id;
+}
+
+export async function reply(thread: Thread, me: { uid: string; name: string }, text: string) {
+  const at = new Date().toISOString();
+  await db().update('', {
+    [`threadMsgs/${thread.id}/${db().newKey()}`]: { by: me.uid, name: me.name, text, at } satisfies ThreadMsg,
+    [`threads/${thread.id}/lastAt`]: at, [`threads/${thread.id}/lastText`]: text, [`reads/${me.uid}/${thread.id}`]: at,
+  });
+}
+
+export async function setThreadDone(thread: Thread, done: boolean, by: string) {
+  await db().update(`threads/${thread.id}`, { status: done ? 'done' : 'open', doneBy: done ? by : null });
+}
+
+export async function markRead(uid: string, threadId: string) { await db().set(`reads/${uid}/${threadId}`, new Date().toISOString()); }
+
+/** Is this thread for me (sent by me, to me, or to my role)? Admin and founder see everything. */
+export function threadIsMine(t: Thread, me: { uid: string; role: Role }): boolean {
+  return t.from.uid === me.uid || t.to.uid === me.uid || t.to.role === me.role || me.role === 'admin' || me.role === 'founder';
+}
+
+/** Maintenance records a service: the machine is due again after its interval. */
+export async function logService(m: Machine, by: string, note?: string) {
+  const at = new Date().toISOString();
+  await db().update('', {
+    [`machines/${m.id}/lastService`]: at,
+    [`machineLog/${m.id}/${db().newKey()}`]: { at, by, kind: 'service', ...(note ? { note } : {}) },
+  });
+}

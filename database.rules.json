@@ -17,7 +17,7 @@
         ".write": "(auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin')) || (auth != null && !root.child('meta/setupDone').exists() && auth.uid === $uid && newData.child('role').val() === 'admin')",
         ".validate": "newData.hasChildren(['uid', 'username', 'name', 'role', 'active'])",
         "role": {
-          ".validate": "newData.isString() && newData.val().matches(/^(admin|founder|sales|merch|planning|stores|pattern|cutting|sewing|finishing|qc)$/)"
+          ".validate": "newData.isString() && newData.val().matches(/^(admin|founder|sales|merch|planning|stores|maintenance|pattern|cutting|sewing|finishing|qc)$/)"
         },
         "active": {
           ".validate": "newData.isBoolean()"
@@ -94,6 +94,42 @@
       ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
       "$c": {
         ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true"
+      }
+    },
+    "machines": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      "$id": {
+        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (data.exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')"
+      }
+    },
+    "requests": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      "$id": {
+        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true"
+      }
+    },
+    "threads": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      "$id": {
+        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true"
+      }
+    },
+    "threadMsgs": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      "$t": {
+        "$m": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && !data.exists()"
+        }
+      }
+    },
+    "settings": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin')"
+    },
+    "reads": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
       }
     }
   }
