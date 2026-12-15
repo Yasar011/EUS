@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWide } from './useWide';
 import { useAuth } from './auth';
 import { Login } from './Login';
+import { TechPackHost } from './components/TechPack';
 import { IDLE_ON_LOGIN_MS, IDLE_SIGNED_IN_MS, IntroFilm, useIdle } from './IdleIntro';
 import { GhostButton, PrimaryButton, cx } from './components/ui';
 import { OrdersPanel, StockPanel } from './components/Panels';
@@ -300,6 +301,7 @@ function Studio() {
       </div>
       <Toasts />
       <StockPanel open={stockOpen} onClose={() => setStockOpen(false)} />
+      <TechPackHost />
       <OrdersPanel open={ordersOpen} onClose={() => setOrdersOpen(false)} />
     </MotionConfig>
   );

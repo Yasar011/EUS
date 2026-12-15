@@ -30,3 +30,34 @@ h1.font-serif { letter-spacing: -0.05em; }
 /* Stock metres and other staff detail appear only while the staff menu is open. */
 .staff-only { display: none; }
 body.staff .staff-only { display: block; }
+
+/* ── Tech pack: A4 landscape sheets ─────────────────────────────── */
+.tp-page { width: 297mm; height: 210mm; background: #fff; color: #2b2b2b; padding: 11mm 13mm 9mm; display: flex; flex-direction: column; box-shadow: 0 2px 14px rgba(0,0,0,.08); font-size: 12px; letter-spacing: 0.01em; overflow: hidden; }
+.tp-head { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1px solid #2b2b2b; padding-bottom: 6px; font-size: 11px; letter-spacing: 0.04em; }
+.tp-body { flex: 1; min-height: 0; padding-top: 7mm; }
+.tp-foot { display: flex; justify-content: space-between; border-top: 1px solid #d6d5d5; padding-top: 5px; font-size: 10px; color: rgba(43,43,43,.6); }
+.tp-h { font-family: "Bodoni Moda", serif; font-size: 16px; font-weight: 500; letter-spacing: -0.02em; margin-bottom: 6px; }
+.tp-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.tp-table th { text-align: left; font-weight: 500; color: rgba(43,43,43,.65); border-bottom: 1px solid #2b2b2b; padding: 5px 6px; }
+.tp-table td { border-bottom: 1px solid #e4e3e1; padding: 5px 6px; vertical-align: top; }
+.tp-table thead { display: table-header-group; }
+.tp-blank { border-left: 1px solid #e4e3e1; }
+.tp-dl { display: grid; grid-template-columns: 110px 1fr; row-gap: 5px; font-size: 12.5px; }
+.tp-dl dt { color: rgba(43,43,43,.55); }
+.tp-ul, .tp-ol { font-size: 12px; line-height: 1.5; padding-left: 16px; }
+.tp-ul { list-style: disc; } .tp-ol { list-style: decimal; }
+.tp-ul li, .tp-ol li { margin-bottom: 3px; }
+.tp-sign { display: grid; gap: 10px; font-size: 11px; color: rgba(43,43,43,.6); }
+.tp-sign span { border-bottom: 1px solid #2b2b2b; padding-top: 22px; }
+
+@media print {
+  @page { size: A4 landscape; margin: 0; }
+  html, body { height: auto !important; background: #fff !important; }
+  body > #root { display: none !important; }
+  .tp-root { position: static !important; display: block !important; background: #fff !important; }
+  .tp-toolbar { display: none !important; }
+  .tp-scroll { overflow: visible !important; padding: 0 !important; }
+  .tp-pages { zoom: 1 !important; gap: 0 !important; display: block !important; }
+  .tp-page { box-shadow: none; break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .tp-page:last-child { break-after: auto; page-break-after: auto; }
+}

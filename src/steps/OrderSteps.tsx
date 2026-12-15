@@ -1,3 +1,4 @@
+import { useTechPack } from '../components/TechPack';
 import { motion } from 'framer-motion';
 import { useMemo, useState } from 'react';
 import { ChoiceCard, GhostButton, PrimaryButton, StepHeading, cx } from '../components/ui';
@@ -196,7 +197,10 @@ export function DoneScreen() {
           <span className="text-ink/60">Status</span><span className="font-medium">{order.status}</span>
         </div>
       </div>
-      <div className="mt-6"><PrimaryButton onClick={reset} testId="new-customer">{en.done.start}</PrimaryButton></div>
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
+        <GhostButton onClick={() => useTechPack.getState().open(order.id)} testId="open-techpack">Tech pack for production</GhostButton>
+        <PrimaryButton onClick={reset} testId="new-customer">{en.done.start}</PrimaryButton>
+      </div>
     </motion.div>
   );
 }

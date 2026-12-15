@@ -53,6 +53,21 @@ The build goes into `dist/`. For a build that works from any folder or sub-path,
 - Returning customers: find them by phone, then copy measurements from any past order.
 - Customer sign-off: once every field is filled, the customer checks the table and signs. Changing any value clears the signature.
 
+### Tech pack for production
+
+After an order is placed, **Tech pack for production** (on the confirmation screen, and in Staff > Orders for every order) opens the order's tech pack as A4 landscape pages:
+
+| Page | For | What it holds |
+|---|---|---|
+| Cover | Everyone | Order, style code, fit, fabric, customer, stylist, dates, revision, front and back drawings in the cloth colour |
+| Measurement spec and pattern | Pattern | Each point of measure: body, base size, difference, customer's feel, ease, finished measurement, tolerance; base pattern; alterations from body shape and posture; stylist notes; photos |
+| Fabric and cutting | Cutting | Fabric, composition, colour, consumption; cutting instructions for the cloth; pattern pieces and quantities; cutting ticket |
+| Technical drawing and Construction | Sewing | Line drawings, every detail with how it is made, standard stitch and seam specs, monogram |
+| Bill of materials | Stores | Fabric, interlining or canvas, lining, buttons (with spares), thread, labels, packaging, with stock on hand |
+| Quality check and sign-off | QC | Checklist, sign-off per department, customer's measurement approval |
+
+Pick a department at the top to see and print only its pages (the cover always comes with them). **Print** uses the browser's print, so it can be saved as PDF. A sample is in `screenshots/sample-techpack.pdf`. The rules (ease per fit, tolerances, materials, construction notes) are in `src/logic/techpack.ts` and are unit-tested.
+
 ## Data and the future back end
 
 | What | Where it lives now (localStorage key) |

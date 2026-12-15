@@ -8,6 +8,7 @@ export const IDLE_SIGNED_IN_MS = 5_000;
 
 /** Never cover a text field someone is typing in (the iPad keyboard is up). */
 const typing = () => {
+  if (document.body.dataset.noIdle) return true; // e.g. a tech pack is open for reading
   const el = document.activeElement as HTMLElement | null;
   return !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['button', 'checkbox', 'radio', 'file', 'submit'].includes((el as HTMLInputElement).type)) || el.isContentEditable);
 };

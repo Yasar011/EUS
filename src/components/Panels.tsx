@@ -1,3 +1,4 @@
+import { useTechPack } from './TechPack';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { ReactNode } from 'react';
 import { catalogue, settings } from '../data/catalogue';
@@ -98,7 +99,11 @@ export function OrdersPanel({ open, onClose }: { open: boolean; onClose: () => v
                 <div className="truncate text-sm text-ink/75">{style?.name} in {colour?.name}</div>
                 <div className="text-xs text-ink/60">{o.status.toLowerCase()}, {new Date(o.createdAt).toLocaleString('en-IN')}</div>
               </div>
-              <div className="font-medium tabular-nums">{formatINR(o.pricing.total)}</div>
+              <div className="flex flex-col items-end gap-1.5">
+                <div className="tabular-nums">{formatINR(o.pricing.total)}</div>
+                <button type="button" onClick={() => useTechPack.getState().open(o.id)} data-testid={`techpack-${o.id}`}
+                  className="min-h-[36px] border border-ink px-3 text-[13px] hover:bg-ink hover:text-white">Tech pack</button>
+              </div>
             </li>
           );
         })}
