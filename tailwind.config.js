@@ -18,8 +18,8 @@ export default {
         line: '#d6d5d5',
       },
       fontFamily: {
-        sans: ['Muli', 'Mulish', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+        sans: ['Jost', 'Futura', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        serif: ['"Bodoni Moda"', 'Didot', 'Georgia', 'serif'],
       },
     },
   },

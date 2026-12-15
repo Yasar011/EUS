@@ -169,7 +169,7 @@ function SignaturePad({ value, onChange }: { value?: string; onChange: (v?: stri
       <div className="relative">
         <canvas ref={canvas} data-testid="signature" className="h-36 w-full touch-none border border-rule bg-white"
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up} aria-label="Sign here with a finger" />
-        {!value && <span className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-[13px] tracking-[0.12em] text-ink/35">SIGN HERE</span>}
+        {!value && <span className="pointer-events-none absolute inset-x-0 bottom-3 text-center font-serif text-[18px] italic text-ink/35">Sign here</span>}
         <span className="pointer-events-none absolute inset-x-6 bottom-9 border-b border-ink/20" />
       </div>
       {value && <button type="button" onClick={clear} className="mt-2 min-h-[40px] text-sm underline underline-offset-4">Clear signature</button>}
@@ -187,7 +187,7 @@ function Ring({ done, total }: { done: number; total: number }) {
       <circle cx="28" cy="28" r={r} fill="none" stroke="#3f3f3f" strokeWidth="1.2"
         strokeDasharray={c} strokeDashoffset={c * (1 - done / total)} transform="rotate(-90 28 28)"
         style={{ transition: 'stroke-dashoffset .5s cubic-bezier(.22,1,.36,1)' }} />
-      <text x="28" y="33" textAnchor="middle" fontSize="12" fill="#3f3f3f" fontFamily="Mulish, sans-serif">{done}/{total}</text>
+      <text x="28" y="33" textAnchor="middle" fontSize="12" fill="#3f3f3f" fontFamily="Jost, sans-serif">{done}/{total}</text>
     </svg>
   );
 }
@@ -285,7 +285,7 @@ export function MeasureStep() {
   const complete = filled === set.fields.length;
 
   const box = 'border-t border-rule pt-5';
-  const label = 'text-[12px] uppercase tracking-[0.14em] text-ink/60';
+  const label = 'text-[14px] text-ink/60';
 
   return (
     <>

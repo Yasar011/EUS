@@ -37,7 +37,7 @@ export function TechDrawings({ sel }: { sel: Selection }) {
           <div className="truncate font-serif text-2xl font-medium leading-tight md:text-3xl">{style.name}</div>
           <div className="font-serif text-base italic text-ink/75">{style.occasion}</div>
         </div>
-        <div className="shrink-0 font-serif text-4xl leading-none tracking-tight md:text-5xl [font-variant-numeric:lining-nums]" data-testid="style-code">{style.code}</div>
+        <div className="shrink-0 text-4xl font-light leading-none tracking-[0.04em] md:text-[44px] [font-variant-numeric:lining-nums]" data-testid="style-code">{style.code}</div>
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-2 gap-2 py-2">
         {(['front', 'back'] as const).map((v) => (

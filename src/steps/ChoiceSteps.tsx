@@ -25,7 +25,7 @@ export function GarmentStep() {
         ))}
         {soon.map((name) => (
           <div key={name} aria-disabled className="block">
-            <div className="grid aspect-[4/5] place-items-center bg-[#f4f4f3] text-[12px] tracking-[0.12em] text-ink/40">{en.comingSoon.toUpperCase()}</div>
+            <div className="grid aspect-[4/5] place-items-center bg-[#f4f4f3] font-serif text-[18px] italic text-ink/40">{en.comingSoon}</div>
             <div className="px-1 pt-3 text-[14px] text-ink/45">{name}</div>
           </div>
         ))}
@@ -183,7 +183,7 @@ export function OptionStep({ stepKey }: { stepKey: string }) {
           const opts = catalogue.options.filter((o) => o.groupId === grp.id && o.active);
           return (
             <section key={grp.id}>
-              <h2 className="mb-3 text-[12px] uppercase tracking-[0.14em] text-ink/60">{grp.label}</h2>
+              <h2 className="mb-3 text-[14px] text-ink/60">{grp.label}</h2>
               <div className="grid grid-cols-2 gap-2">
                 {opts.map((o) => {
                   const v = checkOption(catalogue, selection, o.id);
@@ -234,7 +234,7 @@ export function OptionStep({ stepKey }: { stepKey: string }) {
 
         {g === 'shirt' && stepKey === 'details' && (
           <section>
-            <h2 className="mb-3 text-[12px] uppercase tracking-[0.14em] text-ink/60">
+            <h2 className="mb-3 text-[14px] text-ink/60">
               {en.monogram} <span className="font-normal text-ink/60">+{formatINR(settings.monogramPrice)}</span>
             </h2>
             <div className="flex flex-wrap items-center gap-4 border border-rule p-4">

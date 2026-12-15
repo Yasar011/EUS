@@ -64,7 +64,7 @@ export function IntroFilm({ open, onClose }: { open: boolean; onClose: () => voi
             <source src="intro/eos-intro.webm" type="video/webm" />
           </video>
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/45 to-transparent px-6 pb-10 pt-24 text-center text-white">
-            <div className="text-[13px] tracking-[0.3em]">TOUCH TO BEGIN</div>
+            <div className="font-serif text-[22px] italic">Touch to begin</div>
           </div>
         </motion.div>
       )}

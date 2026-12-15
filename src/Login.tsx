@@ -1,4 +1,4 @@
-import { ArrowRight, CircleAlert, Eye, EyeOff, Lock, ShieldCheck, User } from 'lucide-react';
+import { CircleAlert, Eye, EyeOff, Lock, ShieldCheck, User } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from './auth';
 
@@ -16,7 +16,7 @@ export function Login() {
     if (!signIn(user, password)) { setError('That username or password isn’t right.'); setPassword(''); }
   };
 
-  const label = 'mb-2 block text-[12px] font-semibold uppercase tracking-[0.12em] text-ink/70';
+  const label = 'mb-2 block text-[14px] text-ink/75';
   const box = 'flex h-[52px] items-center border border-line bg-white transition-colors focus-within:border-ink';
   const input = 'h-full min-w-0 flex-1 border-0 bg-transparent pr-3 text-[15px] text-ink outline-none !shadow-none placeholder:text-ink/35';
   return (
@@ -24,12 +24,12 @@ export function Login() {
       <form onSubmit={submit} noValidate data-testid="login"
         className="w-full max-w-[420px] bg-white px-8 pb-9 pt-11 shadow-[0_30px_70px_-20px_rgba(70,52,0,0.35)] sm:px-11">
         <div className="text-center leading-none text-ink">
-          <div className="text-[32px] font-semibold tracking-[0.05em]">EUDAEMON</div>
-          <div className="mt-3 text-[12px] font-semibold tracking-[0.55em] [margin-right:-0.55em] text-ink/70">EOS</div>
+          <div className="text-[30px] font-medium tracking-[0.16em] [margin-right:-0.16em]">EUDAEMON</div>
+          <div className="mt-3 text-[12px] font-medium tracking-[0.6em] [margin-right:-0.6em] text-ink/70">EOS</div>
         </div>
         <div className="mx-auto mt-7 h-px w-10 bg-brand" aria-hidden />
 
-        <h1 className="mt-7 font-serif text-[28px] leading-tight text-ink">Sign in</h1>
+        <h1 className="mt-7 font-serif text-[30px] leading-tight text-ink">Sign in</h1>
         <p className="mt-1 text-[14px] text-ink/60">Use your studio account to continue.</p>
 
         <div className="mt-7">
@@ -61,7 +61,6 @@ export function Login() {
         <button type="submit" data-testid="login-submit"
           className="group mt-3 flex h-[52px] w-full items-center justify-center gap-2 bg-ink text-[15px] tracking-[0.06em] text-white transition-colors hover:bg-black">
           Sign in
-          <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" strokeWidth={1.75} aria-hidden />
         </button>
       </form>
       <p className="mt-6 flex items-center gap-2 text-[12px] tracking-[0.04em] text-ink/75">

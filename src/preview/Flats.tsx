@@ -162,7 +162,7 @@ function ShirtFlat({ sel, view, p }: { sel: Selection; view: View; p: Pen }) {
         </>
       )}
       {sel.monogram?.text.trim() && !half && (
-        <text x={237} y={266} textAnchor="middle" fontSize={6.5} fontFamily="Cormorant Garamond, serif" fontWeight={700} fill={sel.monogram.thread}>
+        <text x={237} y={266} textAnchor="middle" fontSize={6.5} fontFamily="Bodoni Moda, serif" fontWeight={600} fill={sel.monogram.thread}>
           {sel.monogram.text.trim().toUpperCase()}
         </text>
       )}

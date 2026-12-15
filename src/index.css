@@ -15,9 +15,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 1px
 
 /* Pinking-shear edge used for every fabric swatch. */
 .pinked { clip-path: polygon(0% 0%,7% 4%,14% 0%,21% 4%,29% 0%,36% 4%,43% 0%,50% 4%,57% 0%,64% 4%,71% 0%,79% 4%,86% 0%,93% 4%,100% 0%,96% 7%,100% 14%,96% 21%,100% 29%,96% 36%,100% 43%,96% 50%,100% 57%,96% 64%,100% 71%,96% 79%,100% 86%,96% 93%,100% 100%,93% 96%,86% 100%,79% 96%,71% 100%,64% 96%,57% 100%,50% 96%,43% 100%,36% 96%,29% 100%,21% 96%,14% 100%,7% 96%,0% 100%,4% 93%,0% 86%,4% 79%,0% 71%,4% 64%,0% 57%,4% 50%,0% 43%,4% 36%,0% 29%,4% 21%,0% 14%,4% 7%); }
-.font-serif { font-weight: 500; letter-spacing: -0.04em; }
-body { letter-spacing: 0.04em; color: #3f3f3f; background: #fff; font-size: 15px; }
-h1.font-serif { letter-spacing: -0.06em; }
+.font-serif { font-weight: 500; letter-spacing: -0.035em; font-optical-sizing: auto; }
+/* Prices and measurements: even, lining figures. */
+.tabular-nums, [data-testid=live-price] { font-variant-numeric: lining-nums tabular-nums; }
+body { letter-spacing: 0.02em; color: #3f3f3f; background: #fff; font-size: 15px; }
+h1.font-serif { letter-spacing: -0.05em; }
 
 /* Centimetre ticks along the top edge of the tape. */
 .tape { background-image:

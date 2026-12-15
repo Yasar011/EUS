@@ -44,7 +44,7 @@ function Header({ onStock, onOrders }: { onStock: () => void; onOrders: () => vo
           </div>
         )}
       </div>
-      <div className="select-none text-center text-[19px] font-semibold leading-none tracking-[0.07em] text-ink" aria-label="Eudaemon sales studio">{en.brand}</div>
+      <div className="select-none text-center text-[18px] font-medium leading-none tracking-[0.16em] [margin-right:-0.16em] text-ink" aria-label="Eudaemon sales studio">{en.brand}</div>
       <div className="flex justify-end">
         <button
           type="button"
