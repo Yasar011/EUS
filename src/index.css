@@ -61,3 +61,16 @@ body.staff .staff-only { display: block; }
   .tp-page { box-shadow: none; break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .tp-page:last-child { break-after: auto; page-break-after: auto; }
 }
+
+/* Factory screens: printed job cards, labels and badges */
+.ops-print { display: none; }
+@media print {
+  body.printing-ops > *:not(.ops-print) { display: none !important; }
+  body.printing-ops > .ops-print { display: block !important; }
+  .ops-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ops-break { break-after: page; page-break-after: always; }
+}
+/* A pick line that stores still has to hand over */
+@keyframes ops-blink { 0%, 100% { background: #fff6cf; } 50% { background: #ffffff; } }
+.ops-blink { animation: ops-blink 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .ops-blink { animation: none; background: #fff6cf; } }

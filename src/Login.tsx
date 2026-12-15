@@ -5,15 +5,25 @@ import { useAuth } from './auth';
 /** Staff sign-in: a white card on the brand yellow. */
 export function Login() {
   const signIn = useAuth((s) => s.signIn);
-  const [user, setUser] = useState('');
+  const finishSetup = useAuth((s) => s.finishSetup);
+  // A brand-new Firebase project: the first person to sign in creates the admin.
+  const setup = useAuth((s) => s.setup);
+  const [user, setUser] = useState(setup ? 'admin' : '');
+  const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     if (!user.trim() || !password) { setError('Enter your username and password.'); return; }
-    if (!signIn(user, password)) { setError('That username or password isn’t right.'); setPassword(''); }
+    if (setup && password.length < 6) { setError('Choose a password of at least 6 characters.'); return; }
+    setBusy(true);
+    const err = setup ? await finishSetup({ username: user, password, name: name || 'Admin' }) : await signIn(user, password);
+    setBusy(false);
+    if (err) { setError(err); setPassword(''); }
   };
 
   const label = 'mb-2 block text-[14px] text-ink/75';
@@ -29,14 +39,24 @@ export function Login() {
         </div>
         <div className="mx-auto mt-7 h-px w-10 bg-brand" aria-hidden />
 
-        <h1 className="mt-7 font-serif text-[30px] leading-tight text-ink">Sign in</h1>
-        <p className="mt-1 text-[14px] text-ink/60">Use your studio account to continue.</p>
+        <h1 className="mt-7 font-serif text-[30px] leading-tight text-ink">{setup ? 'Create the admin' : 'Sign in'}</h1>
+        <p className="mt-1 text-[14px] text-ink/60">{setup ? 'First time on this database. The admin adds everyone else.' : 'Use your studio account to continue.'}</p>
+
+        {setup && (
+          <div className="mt-7">
+            <label htmlFor="login-name" className={label}>Your name</label>
+            <div className={box}>
+              <User className="mx-3.5 h-[18px] w-[18px] shrink-0 text-ink/45" strokeWidth={1.5} aria-hidden />
+              <input id="login-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Shown on records" className={input} data-testid="login-name" />
+            </div>
+          </div>
+        )}
 
         <div className="mt-7">
           <label htmlFor="login-user" className={label}>Username</label>
           <div className={box}>
             <User className="mx-3.5 h-[18px] w-[18px] shrink-0 text-ink/45" strokeWidth={1.5} aria-hidden />
-            <input id="login-user" value={user} onChange={(e) => { setUser(e.target.value); setError(''); }} placeholder="Your name"
+            <input id="login-user" value={user} onChange={(e) => { setUser(e.target.value); setError(''); }} placeholder="Your username"
               autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} className={input} data-testid="login-user" />
           </div>
         </div>
@@ -58,9 +78,9 @@ export function Login() {
           {error && <><CircleAlert className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden />{error}</>}
         </p>
 
-        <button type="submit" data-testid="login-submit"
-          className="group mt-3 flex h-[52px] w-full items-center justify-center gap-2 bg-ink text-[15px] tracking-[0.06em] text-white transition-colors hover:bg-black">
-          Sign in
+        <button type="submit" data-testid="login-submit" disabled={busy} aria-busy={busy}
+          className="group mt-3 flex h-[52px] w-full items-center justify-center gap-2 bg-ink text-[15px] tracking-[0.06em] text-white transition-colors hover:bg-black disabled:opacity-70">
+          {busy ? 'Signing in…' : setup ? 'Create admin' : 'Sign in'}
         </button>
       </form>
       <p className="mt-6 flex items-center gap-2 text-[12px] tracking-[0.04em] text-ink/75">

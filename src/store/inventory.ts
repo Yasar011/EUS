@@ -21,13 +21,22 @@ interface InventoryState {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/** Set by the live database sync: studio stock edits are saved there too. */
+export const stockEdits: { onFabric?: (colourId: string, availableM: number) => void; onTrim?: (trimId: string, available: number) => void } = {};
+
 export const useInventory = create<InventoryState>()(
   persist(
     (set, get) => ({
       fabric: initialFabricStock(),
       trims: initialTrimStock(),
-      setFabric: (id, patch) => set((s) => ({ fabric: { ...s.fabric, [id]: { ...s.fabric[id], ...patch } } })),
-      setTrim: (id, patch) => set((s) => ({ trims: { ...s.trims, [id]: { ...s.trims[id], ...patch } } })),
+      setFabric: (id, patch) => {
+        set((s) => ({ fabric: { ...s.fabric, [id]: { ...s.fabric[id], ...patch } } }));
+        if (patch.availableM !== undefined) stockEdits.onFabric?.(id, patch.availableM);
+      },
+      setTrim: (id, patch) => {
+        set((s) => ({ trims: { ...s.trims, [id]: { ...s.trims[id], ...patch } } }));
+        if (patch.available !== undefined) stockEdits.onTrim?.(id, patch.available);
+      },
       reserve: (colourId, metres, trimId, buttons) => {
         // Re-read the latest stock (another tab may have sold it a moment ago).
         useInventory.persist.rehydrate();

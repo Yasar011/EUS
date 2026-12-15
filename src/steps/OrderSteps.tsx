@@ -1,3 +1,5 @@
+import { useAuth } from '../auth';
+import { claimStock, publishOrder } from '../ops/live';
 import { useTechPack } from '../components/TechPack';
 import { motion } from 'framer-motion';
 import { useMemo, useState } from 'react';
@@ -6,7 +8,6 @@ import { catalogue, settings } from '../data/catalogue';
 import { en } from '../i18n/en';
 import { estimatedDelivery, formatINR, priceLines, totalPrice } from '../logic/pricing';
 import { buttonsNeeded, fabricNeeded, fitKeyOf } from '../logic/stock';
-import { useInventory } from '../store/inventory';
 import { normalizePhone, useOrders } from '../store/orders';
 import { stepKeys, useStudio } from '../store/studio';
 import { toast } from '../store/toast';
@@ -73,7 +74,6 @@ export { MeasureStep } from './MeasureStep';
 
 export function ConfirmStep() {
   const { selection, measure, customer, setCustomer, finish, goTo } = useStudio();
-  const reserve = useInventory((s) => s.reserve);
   const createOrder = useOrders((s) => s.createOrder);
   const [title, sub] = en.titles.confirm;
   const [tried, setTried] = useState(false);
@@ -88,14 +88,19 @@ export function ConfirmStep() {
     return e;
   }, [customer, advance, total]);
 
-  const submit = () => {
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
     setTried(true);
-    if (Object.keys(errors).length) return;
+    if (Object.keys(errors).length || busy) return;
     const fit = fitKeyOf(catalogue, selection);
     const metres = fabricNeeded(settings, selection, fit);
     const btnOpt = catalogue.options.find((o) => o.id === selection.options.buttons);
     const buttons = buttonsNeeded(catalogue, selection);
-    const r = reserve(selection.colourId!, metres, btnOpt?.trimId, buttons);
+    setBusy(true);
+    // Set the stock aside on the shared database first: the last metre goes to one iPad only.
+    const r = await claimStock(selection.colourId!, metres, btnOpt?.trimId, buttons).catch(() => null);
+    setBusy(false);
+    if (!r) { toast('No connection to the stock. Check the Wi-Fi and try again.', 'error'); return; }
     if (!r.ok) {
       toast(r.reason === 'fabric' ? en.confirm.soldOut : en.confirm.trimSoldOut, 'error');
       const gt = catalogue.garmentTypes.find((g) => g.id === selection.garmentTypeId)!;
@@ -117,8 +122,11 @@ export function ConfirmStep() {
       advancePaid: advance,
       delivery: { mode: customer.mode, promisedDate: estimatedDelivery(settings).toISOString().slice(0, 10), address: customer.mode === 'delivery' ? customer.address.trim() : undefined },
       notes: customer.notes.trim() || undefined,
-      by: 'sales-demo',
+      by: useAuth.getState().user?.name ?? 'Studio',
     });
+    // Send it to the factory: job card, pick list for stores, stock set aside.
+    const cust = useOrders.getState().customers[order.customerId];
+    if (cust) publishOrder(order, cust, order.createdBy, r.codes).catch(() => toast('Saved on this iPad. It will reach the factory when the connection is back.'));
     finish(order.id);
   };
 

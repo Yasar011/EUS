@@ -188,7 +188,7 @@ export interface Customer {
 }
 
 export type OrderStatus =
-  | 'CONFIRMED' | 'PATTERN' | 'CUTTING' | 'SEWING' | 'QC' | 'READY' | 'DISPATCHED' | 'DELIVERED';
+  | 'CONFIRMED' | 'PATTERN' | 'CUTTING' | 'SEWING' | 'FINISHING' | 'QC' | 'READY' | 'DISPATCHED' | 'DELIVERED';
 
 export interface OrderEvent {
   type: string;

@@ -1,7 +1,9 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWide } from './useWide';
-import { useAuth } from './auth';
+import { startSession, useAuth } from './auth';
+import { startFactorySync, stopFactorySync } from './ops/live';
+import { ROLE_TABS, Workspace, useNav } from './ops/ui/Workspace';
 import { Login } from './Login';
 import { TechPackHost } from './components/TechPack';
 import { IDLE_ON_LOGIN_MS, IDLE_SIGNED_IN_MS, IntroFilm, useIdle } from './IdleIntro';
@@ -26,6 +28,7 @@ function Header({ onStock, onOrders }: { onStock: () => void; onOrders: () => vo
   const [staff, setStaff] = useState(false);
   const signOut = useAuth((s) => s.signOut);
   const user = useAuth((s) => s.session?.user);
+  const role = useAuth((s) => s.user?.role);
   useEffect(() => { document.body.classList.toggle('staff', staff); }, [staff]);
   const link = 'min-h-[44px] px-2 text-[14px] text-ink hover:underline underline-offset-4';
   return (
@@ -40,6 +43,9 @@ function Header({ onStock, onOrders }: { onStock: () => void; onOrders: () => vo
           <div className="absolute left-4 top-[60px] z-40 flex min-w-[200px] flex-col border border-rule bg-white py-2 shadow-[0_8px_24px_rgba(0,0,0,.06)] md:left-9" role="menu">
             <button type="button" role="menuitem" className={cx(link, 'px-5 text-left')} onClick={() => { setStaff(false); onStock(); }} data-testid="open-stock">{en.stock}</button>
             <button type="button" role="menuitem" className={cx(link, 'px-5 text-left')} onClick={() => { setStaff(false); onOrders(); }} data-testid="open-orders">{en.orders}</button>
+            {role && role !== 'sales' && (
+              <button type="button" role="menuitem" className={cx(link, 'px-5 text-left')} onClick={() => { setStaff(false); useNav.getState().go(ROLE_TABS[role][0]); }} data-testid="back-workspace">Back to dashboard</button>
+            )}
             <div className="mx-5 my-1 h-px bg-rule" />
             <button type="button" role="menuitem" className={cx(link, 'px-5 text-left text-ink/60')} onClick={signOut} data-testid="sign-out">Sign out{user ? ` (${user})` : ''}</button>
           </div>
@@ -244,6 +250,15 @@ const introAllowed = () => { try { return localStorage.getItem('eos-no-intro') !
 
 export default function App() {
   const session = useAuth((s) => s.session);
+  const user = useAuth((s) => s.user);
+  const ready = useAuth((s) => s.ready);
+  useEffect(() => { void startSession(); }, []);
+  // Live factory data for whoever is signed in (the studio needs stock and order numbers too).
+  useEffect(() => {
+    if (!user) return;
+    startFactorySync();
+    return () => stopFactorySync();
+  }, [user?.uid]);
   // The film plays first when the app opens, then again whenever the iPad is left alone.
   const [film, setFilm] = useState(introAllowed);
   const [idle, resetIdle] = useIdle(session ? IDLE_SIGNED_IN_MS : IDLE_ON_LOGIN_MS, !film && introAllowed());
@@ -251,9 +266,18 @@ export default function App() {
   const close = useCallback(() => { setFilm(false); resetIdle(); }, [resetIdle]);
   return (
     <>
-      {session ? <Studio /> : <Login />}
+      {!ready ? <Splash /> : !user ? <Login /> : user.role === 'sales' ? <Studio /> : <Workspace studio={<Studio />} />}
+      {user && user.role !== 'sales' && <TechPackHost />}
       <IntroFilm open={film} onClose={close} />
     </>
+  );
+}
+
+function Splash() {
+  return (
+    <div className="grid min-h-[100dvh] place-items-center bg-brand" role="status" aria-label="Loading">
+      <div className="text-[26px] font-medium tracking-[0.16em] text-ink">EUDAEMON</div>
+    </div>
   );
 }
 

@@ -4,3 +4,5 @@ dist
 .env.*
 !.env.example
 tsconfig.tsbuildinfo
+dist-emu
+*-debug.log

@@ -1,10 +1,12 @@
-# Eos Sales Studio: Module 1
+# Eos: Eudaemon studio and factory
 
 The in-store sales studio for Eudaemon Clothing. A stylist and a customer use it together on an iPad to build a made-to-measure shirt, jacket or trouser. They choose the garment, style, fabric, colour, collar, sleeves, details and fit, then review the catalogue-style drawings and spec, take measurements, and place the order.
 
-This is **front end only**. Inventory, orders and the current draft are mock data kept in the browser (localStorage). No server or Firebase connection is needed yet.
+After the order, the same app runs the workshop: an admin panel, a founder dashboard, merchandising, a planning board, inventory with QR labels, and a scan-to-start, scan-to-end screen for each department (see **The factory system**). It runs on Firebase when configured, or as an offline demo in the browser.
 
 ![Studio](screenshots/white-05-collar.png)
+
+![Planning board](screenshots/ops-planning.png)
 
 ## Run it
 
@@ -35,7 +37,7 @@ The build goes into `dist/`. For a build that works from any folder or sub-path,
 ## Using it in the store
 
 - **Brand film.** The Eudaemon film (`public/intro/`) plays full screen when the app opens and after **5 seconds** untouched, on the sign-in screen and while signed in. It never covers a text field someone is typing in. One touch returns to exactly where the iPad was; nobody is signed out and nothing is lost. The timings are at the top of `src/IdleIntro.tsx`. To skip the film on a device (for testing), set localStorage `eos-no-intro` to `1`.
-- **Sign in first.** Staff sign in with their username and password. The iPad stays signed in for 12 hours; **Sign out** is in the menu (top left).
+- **Sign in first.** Staff sign in with their username and password. The offline demo stays signed in for 12 hours, Firebase until sign-out; **Sign out** is in the menu (top left).
 - **Customer view by default.** Stock, Orders and Sign out sit behind the menu icon in the top left. Stock metres on the Colour step show only while that menu is open.
 - **Option pictures.** Every collar, cuff, pocket, lapel, vent, waistband and hem choice shows a close-up drawing, in the customer's chosen cloth colour.
 - **New customer** (top right) clears the draft. Tap it twice to confirm.
@@ -68,28 +70,76 @@ After an order is placed, **Tech pack for production** (on the confirmation scre
 
 Pick a department at the top to see and print only its pages (the cover always comes with them). **Print** uses the browser's print, so it can be saved as PDF. A sample is in `screenshots/sample-techpack.pdf`. The rules (ease per fit, tolerances, materials, construction notes) are in `src/logic/techpack.ts` and are unit-tested.
 
-## Data and the future back end
+## The factory system
 
-| What | Where it lives now (localStorage key) |
+After the studio takes an order, the rest of Eudaemon works on it in the same app. Each person signs in and sees only their part.
+
+| Who (role) | Sees | Does |
+|---|---|---|
+| Admin | Everything | Adds sign-in accounts and floor workers, prints badges, sets lines and standard minutes |
+| Founder | Dashboard, orders, planning, production, inventory, studio | Watches the business; can talk to customers |
+| Sales | The studio | Takes orders |
+| Merchandising | Orders, dashboard | Tracks every order and its critical path, sends WhatsApp/SMS updates (logged), moves promised dates, marks handed over |
+| Planning | Planning board, orders, production | Loads orders onto sewing lines (drag, or **Plan waiting**), edits capacity and standard minutes |
+| Inventory (stores) | Inventory, orders | Adds fabric and trims (cost and selling price, place, supplier), prints QR labels, hands material to orders, counts stock |
+| Pattern, Cutting, Sewing, Finishing, Quality check | Their department | Pick who is working (or scan their badge), scan the job card to **start**, scan again to **end**. QC passes or sends back with a reason |
+
+How an order moves:
+
+1. The studio confirms an order. Fabric and buttons are set aside **in a database transaction**, so two iPads can never sell the same last metre.
+2. The order gets a **job card** (Orders > Job card, A5) with a QR. It travels with the garment.
+3. Its materials **blink in Inventory** until stores hands them over. Scanning a box QR goes straight to the hand-over. Stock goes down and the record keeps **who took it**.
+4. Each department scans the card at start and end. The minutes go to that worker, and the job moves on: pattern, cutting, sewing, finishing, QC, ready.
+5. Merchandising tells the customer and marks it handed over.
+
+The **planning board** follows FastReact's approach. Each sewing line is a row, and each order is a bar whose length is its standard minutes divided by the line's daily capacity (people x minutes x efficiency). Red means it will be late, amber means less than a day spare, and a tick marks the promised date. Below each line are the day's load and the running order, which can be dragged. Every order has a **critical path** (fabric, pattern, cut, sewn, finished, QC, delivered) with planned and actual dates.
+
+The **dashboard** shows sales, balance to collect, late orders, on-time %, orders per day, garments per department, low stock, and a **chart for each person**: pieces, hours and efficiency (standard minutes earned divided by minutes worked).
+
+The starting values (standard minutes, line capacity, efficiencies) are in `src/ops/seed.ts` and can be changed in the app under Planning > Lines and minutes. Check them against your own floor.
+
+## Data: Firebase or offline demo
+
+With `VITE_FIREBASE_*` set, Eos uses **Firebase Realtime Database** and **Firebase Authentication**. Every iPad sees changes live. Without them, it runs as an **offline demo** in the browser, with sample orders, stock and the demo accounts below. The artifact link is this demo.
+
+**Keys and secrets never go in code.** Put Firebase settings in a local `.env` or in Vercel's environment variables (see `.env.example`). `.env` is git-ignored.
+
+### Turning on Firebase (one time)
+
+1. Firebase console > **Authentication** > Sign-in method: enable **Email/Password**. Staff never use an email; Eos turns a username into a private address (`username@staff.eudaemon-eos.app`) that is never mailed.
+2. Authentication > Settings > **Authorized domains**: add your Vercel domain (for example `eus-eight.vercel.app`).
+3. **Realtime Database** > Rules: paste `database.rules.json` and publish (or run `firebase deploy --only database`). The rules let only active staff read, only the admin add accounts, only planning change the plan, only stores create stock items, and they keep stock from going below zero. Job and stock histories can be added to but never edited.
+4. Vercel > Settings > **Environment Variables**: add each `VITE_FIREBASE_*` value from the Firebase web-app config, then redeploy.
+5. Open the app. A new database asks you to **create the admin**: choose the username (`admin`) and a password of at least 6 characters. It also writes the starting stock (every catalogue colour as a fabric roll, all trims), lines, standard minutes and floor workers. Do this straight away: the first person to open a new database becomes the admin.
+6. Signed in as admin, go to **People** and add an account for each department and each person who signs in.
+
+Turning an account off signs it out on every device at once. To reset a password, use Firebase console > Authentication.
+
+| Path | What |
 |---|---|
-| Current draft | `eos-draft` |
-| Fabric and button stock | `eos-inventory` |
-| Orders | `eos-orders` |
-| Stylist name | `eos-stylist` |
+| `users/{uid}` | Sign-in accounts and their role |
+| `orders/{id}`, `customers/{id}` | Orders (with `updates` sent to the customer) and customers |
+| `jobs/{id}` | One per garment: stage, who is working on it, minutes per department |
+| `jobEvents/{job}/{id}` | Every start, end, pass, fail, hand-over (append only) |
+| `picks/{job}/{code}` | What each order needs from stores, and who took it |
+| `stock/items/{code}`, `stock/moves/{id}` | Stock with cost and selling price; every movement (append only) |
+| `workers/{id}` | People on the floor (badge QR) |
+| `planning/lines`, `planning/sam`, `planning/assign` | Lines, standard minutes, the plan |
 
-The store logic in `src/store/` is the single place to swap for Firebase later.
+### Offline demo accounts
 
-**Keys and secrets never go in code.** Put Firebase settings in a local `.env` file as `VITE_FIREBASE_*` variables. `.env` is git-ignored; commit only a `.env.example` with empty values.
+| Username | Role |
+|---|---|
+| `admin` | Admin |
+| `manik` | Founder |
+| `sales`, `merch`, `planning`, `stores` | Studio, merchandising, planning, inventory |
+| `pattern`, `cutting`, `sewing`, `finishing`, `qc` | Departments |
 
-### Sign-in (temporary)
+The passwords are shared privately and are **not** in this repository. `src/ops/seed.ts` keeps only SHA-256 fingerprints of them. **People > Reset demo data** starts the demo again.
 
-One staff user for now: **Manik**. The password is shared privately and is **not** written in this repository: `src/auth.ts` keeps only a SHA-256 fingerprint of it.
+### Tests
 
-This sign-in runs in the browser only. It keeps casual hands off the iPad but is not real security: it will be replaced by Firebase Authentication (one admin and one sales user). To add a user, add a line to `USERS` in `src/auth.ts` with the SHA-256 of `username:password` (username in lower case), for example:
-
-```bash
-printf '%s' 'name:password' | sha256sum
-```
+`npm test` runs the unit tests (pricing, compatibility, tech pack, order flow, scanning, stock, planning, sign-in). The Firebase code and the rules were also tested against the Firebase emulators (`firebase.json`): first-time setup, accounts per role, rule refusals, three devices updating live, and turning an account off.
 
 ## Project layout
 

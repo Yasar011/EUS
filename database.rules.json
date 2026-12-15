@@ -1,0 +1,100 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "meta": {
+      "setupDone": {
+        ".read": true
+      },
+      "adminUid": {
+        ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true"
+      },
+      ".write": "(auth != null && !root.child('meta/setupDone').exists()) || (auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin'))"
+    },
+    "users": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      "$uid": {
+        ".write": "(auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin')) || (auth != null && !root.child('meta/setupDone').exists() && auth.uid === $uid && newData.child('role').val() === 'admin')",
+        ".validate": "newData.hasChildren(['uid', 'username', 'name', 'role', 'active'])",
+        "role": {
+          ".validate": "newData.isString() && newData.val().matches(/^(admin|founder|sales|merch|planning|stores|pattern|cutting|sewing|finishing|qc)$/)"
+        },
+        "active": {
+          ".validate": "newData.isBoolean()"
+        }
+      }
+    },
+    "usernames": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      "$u": {
+        ".write": "(auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin')) || (auth != null && !root.child('meta/setupDone').exists() && newData.val() === auth.uid)"
+      }
+    },
+    "orders": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      "$id": {
+        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true"
+      }
+    },
+    "customers": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      "$id": {
+        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'founder' || root.child('users/' + auth.uid + '/role').val() === 'sales' || root.child('users/' + auth.uid + '/role').val() === 'merch')"
+      }
+    },
+    "jobs": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      "$id": {
+        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true"
+      }
+    },
+    "jobEvents": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      "$job": {
+        "$ev": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && !data.exists()"
+        }
+      }
+    },
+    "picks": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      "$job": {
+        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true"
+      }
+    },
+    "stock": {
+      "items": {
+        ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+        "$code": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (data.exists() || (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'stores'))",
+          "qty": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "reserved": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          }
+        }
+      },
+      "moves": {
+        ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+        "$m": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && !data.exists()"
+        }
+      }
+    },
+    "workers": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin')"
+    },
+    "planning": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'planning')"
+    },
+    "counters": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+      "$c": {
+        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true"
+      }
+    }
+  }
+}
