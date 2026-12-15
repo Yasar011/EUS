@@ -1,25 +1,21 @@
 // Maintenance: every machine and its state, breakdowns reported on the floor
 // (a worker scans the machine's QR), how long machines were stopped, and the
 // service schedule so machines are looked after before they break.
-import { CalendarClock, CircleCheck, Clock, Gauge, Wrench } from 'lucide-react';
+import { CalendarClock, Clock, Gauge, Wrench } from 'lucide-react';
 import { useMemo, useState, useRef } from 'react';
-import { useAuth } from '../../auth';
-import { handleRequest, logService } from '../actions';
 import { fmtMinutes } from '../flow';
-import { DEPT_COLOUR, DEPT_NAME, type Machine } from '../model';
 import { useFactory } from '../live';
 import { RequestList } from './Inbox';
-import { Btn, PageHead, Section, Stat, cx, day, time } from './kit';
+import { MachineAdmin, serviceDue } from './MachineAdmin';
+import { PageHead, Section, Stat, day } from './kit';
 import { useDashMotion } from './motion';
 
 const DAY = 86400000;
-export const serviceDue = (m: Machine): Date | null => (m.lastService && m.serviceDays ? new Date(new Date(m.lastService).getTime() + m.serviceDays * DAY) : null);
 
 export default function Maintenance() {
-  const user = useAuth((s) => s.user)!;
   const { machines, requests } = useFactory();
   const [now] = useState(() => Date.now());
-  const list = Object.values(machines).sort((a, b) => Number(b.status === 'down') - Number(a.status === 'down') || a.id.localeCompare(b.id));
+  const list = Object.values(machines).filter((m) => !m.retired).sort((a, b) => Number(b.status === 'down') - Number(a.status === 'down') || a.id.localeCompare(b.id));
   const down = list.filter((m) => m.status === 'down');
   const breakdowns = Object.values(requests).filter((r) => r.type === 'machine');
   const open = breakdowns.filter((r) => r.status === 'open' || r.status === 'accepted').sort((a, b) => Number(b.urgent) - Number(a.urgent) || a.createdAt.localeCompare(b.createdAt));
@@ -36,7 +32,7 @@ export default function Maintenance() {
 
   return (
     <div data-testid="maintenance" ref={root}>
-      <PageHead title="Maintenance" sub="Machines on the floor, breakdowns, and the service schedule." />
+      <PageHead title="Maintenance" sub="Add machines and print their QR stickers. Operators scan them to report a problem or ask for a needle." />
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Stat label="Machines running" value={`${list.length - down.length} of ${list.length}`} icon={Gauge} color="#0a9a20" />
         <Stat label="Stopped now" value={down.length} tone={down.length ? 'critical' : 'good'} note={down.length ? down.map((m) => m.id).join(', ') : 'All running'} icon={Wrench} testId="mt-down" />
@@ -48,35 +44,8 @@ export default function Maintenance() {
         {open.length ? <RequestList reqs={open} /> : <p className="text-[14px] text-ink/55">No machine is waiting for repair.</p>}
       </Section>
 
-      <Section title="Machines" className="mt-5">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="mt-machines">
-          {list.map((m) => {
-            const due = serviceDue(m);
-            const overdue = due && due.getTime() < now;
-            const req = open.find((r) => r.machineId === m.id);
-            return (
-              <div key={m.id} className={cx('rounded-xl border p-4', m.status === 'down' ? 'border-[#f2b8b8] bg-[#fff7f7]' : 'border-[#ebe9e4]')} style={{ borderLeft: `4px solid ${DEPT_COLOUR[m.dept]}` }} data-testid={`mt-${m.id}`}>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-[15px] text-ink">{m.name}</div>
-                    <div className="text-[12px] text-ink/55">{m.id} · {DEPT_NAME[m.dept]}{m.location ? ` · ${m.location}` : ''}</div>
-                  </div>
-                  {m.status === 'down'
-                    ? <span className="shrink-0 rounded-full bg-[#dc3c3d] px-2.5 text-[12px] leading-[22px] text-white">Stopped</span>
-                    : <span className="shrink-0 rounded-full bg-[#e4f6e7] px-2.5 text-[12px] leading-[22px] text-[#0a6b1a]">Running</span>}
-                </div>
-                {m.status === 'down' && <div className="mt-2 text-[13px] text-[#9b2c1f]">Stopped {m.downSince ? `since ${time(m.downSince)}` : ''}{req?.text ? ` · ${req.text}` : ''}</div>}
-                <div className={cx('mt-2 text-[12px]', overdue ? 'text-[#c22f30]' : 'text-ink/60')}>
-                  {m.lastService ? `Serviced ${day(m.lastService)}` : 'No service yet'}{due ? ` · next ${day(due)}${overdue ? ' (overdue)' : ''}` : ''}
-                </div>
-                <div className="mt-3 flex gap-2">
-                  {m.status === 'down' && req && <Btn size="sm" variant="solid" onClick={() => handleRequest(req, 'done', user.name, 'Fixed')} testId={`mt-fix-${m.id}`}><CircleCheck className="h-3.5 w-3.5" />Fixed</Btn>}
-                  <Btn size="sm" onClick={() => logService(m, user.name)} testId={`mt-service-${m.id}`}>Log service</Btn>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+      <Section title="Machines" className="mt-5" aside="Tap a QR to print its sticker">
+        <MachineAdmin />
       </Section>
 
       <Section title="Repairs done" className="mt-5">

@@ -99,7 +99,7 @@
     "machines": {
       ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
       "$id": {
-        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (data.exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')"
+        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (data.exists() || root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'maintenance')"
       }
     },
     "requests": {

@@ -3,12 +3,13 @@
 import { Printer, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '../../auth';
-import { addMachine, addWorker, saveRouting, setMachine, setUserActive, setUserRole, setWorker } from '../actions';
+import { addWorker, saveRouting, setUserActive, setUserRole, setWorker } from '../actions';
 import { auth, db, LocalDb } from '../db';
-import { CAN_ASSIGN, DEFAULT_ROUTING, DEPTS, DEPT_COLOUR, DEPT_NAME, MESSAGE_RULES, REQUEST_NAME, ROLE_NAME, qrText, type Dept, type Machine, type RequestType, type Role, type Routing, type Worker } from '../model';
+import { CAN_ASSIGN, DEFAULT_ROUTING, DEPTS, DEPT_NAME, MESSAGE_RULES, REQUEST_NAME, ROLE_NAME, qrText, type RequestType, type Role, type Routing, type Worker } from '../model';
 import { ROLE_TABS, TAB_NAME } from './Workspace';
 import { useFactory } from '../live';
 import { localSeed } from '../seed';
+import { MachineAdmin } from './MachineAdmin';
 import { Btn, Field, PageHead, PrintPortal, Qr, Section, cx, inputAuto, inputCls, inputSmall } from './kit';
 
 const ROLES = Object.keys(ROLE_NAME) as Role[];
@@ -96,7 +97,7 @@ export default function People() {
         </Section>
       </div>
 
-      <Machines />
+      <Section title="Machines" className="mt-5"><MachineAdmin /></Section>
       <Rules />
 
       {db().mode === 'local' && (
@@ -121,52 +122,6 @@ export default function People() {
         </PrintPortal>
       )}
     </div>
-  );
-}
-
-function Machines() {
-  const machines = useFactory((s) => s.machines);
-  const [f, setF] = useState({ name: '', dept: 'sewing' as Dept, location: '' });
-  const [print, setPrint] = useState<Machine[] | null>(null);
-  const list = Object.values(machines).sort((a, b) => a.id.localeCompare(b.id));
-  return (
-    <Section title={`Machines · ${list.length}`} className="mt-5" aside={<Btn size="sm" onClick={() => setPrint(list)} testId="print-machines"><Printer className="h-3.5 w-3.5" />Print machine stickers</Btn>}>
-      <p className="mb-3 text-[13px] text-ink/60">Stick the QR on each machine. A worker scans it to report a problem or ask for a needle; the machine shows as stopped until it is fixed.</p>
-      <form className="mb-4 flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); if (!f.name.trim()) return; await addMachine({ name: f.name.trim(), dept: f.dept, ...(f.location.trim() ? { location: f.location.trim() } : {}) }); setF({ ...f, name: '' }); }}>
-        <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Machine, e.g. Juki lockstitch (4)" className={cx(inputAuto, 'min-w-0 flex-1')} aria-label="Machine name" data-testid="machine-name" />
-        <select value={f.dept} onChange={(e) => setF({ ...f, dept: e.target.value as Dept })} className={inputAuto} aria-label="Department">{DEPTS.map((d) => <option key={d} value={d}>{DEPT_NAME[d]}</option>)}</select>
-        <input value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} placeholder="Where" className={cx(inputAuto, 'w-32')} aria-label="Where" />
-        <Btn variant="solid" type="submit" testId="machine-save">Add</Btn>
-      </form>
-      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3" data-testid="machine-list">
-        {list.map((m) => (
-          <li key={m.id} className="flex items-center gap-3 rounded-xl border border-[#ebe9e4] p-3" style={{ borderLeft: `4px solid ${DEPT_COLOUR[m.dept]}` }}>
-            <Qr text={qrText.machine(m.id)} size={48} />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[14px] text-ink">{m.name}</div>
-              <div className="text-[12px] text-ink/55">{m.id} · {DEPT_NAME[m.dept]}{m.location ? ` · ${m.location}` : ''}</div>
-            </div>
-            {m.status === 'down'
-              ? <Btn size="sm" onClick={() => setMachine(m.id, { status: 'ok', downSince: null })}>Mark fixed</Btn>
-              : <span className="inline-flex items-center gap-1.5 text-[12px] text-[#0a7d1d]"><span className="h-2 w-2 rounded-full bg-[#0aac23]" />Running</span>}
-          </li>
-        ))}
-      </ul>
-      {print && (
-        <PrintPortal onDone={() => setPrint(null)}>
-          <div className="grid grid-cols-4 gap-[4mm] font-sans text-black">
-            {print.map((m) => (
-              <div key={m.id} className="flex h-[48mm] flex-col items-center justify-center border border-[#999] p-[3mm] text-center" style={{ breakInside: 'avoid' }}>
-                <Qr text={qrText.machine(m.id)} size={100} />
-                <div className="mt-[1.5mm] text-[12pt] font-medium">{m.id}</div>
-                <div className="text-[7.5pt] leading-tight">{m.name}</div>
-                <div className="mt-[1mm] text-[6.5pt] tracking-[0.2em]">SCAN TO REPORT A PROBLEM</div>
-              </div>
-            ))}
-          </div>
-        </PrintPortal>
-      )}
-    </Section>
   );
 }
 

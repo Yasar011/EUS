@@ -56,7 +56,7 @@ export default function Station() {
   const here = Object.values(jobs).filter((j) => j.stage === dept);
   const running = here.filter((j) => j.running).sort((a, b) => a.running!.startedAt.localeCompare(b.running!.startedAt));
   const waiting = here.filter((j) => !j.running).sort((a, b) => Number(!!b.rework) - Number(!!a.rework) || a.dueDate.localeCompare(b.dueDate));
-  const deptMachines = Object.values(machines).filter((m) => m.dept === dept).sort((a, b) => a.id.localeCompare(b.id));
+  const deptMachines = Object.values(machines).filter((m) => m.dept === dept && !m.retired).sort((a, b) => a.id.localeCompare(b.id));
   const stats = useMemo(() => (sam ? people(team, jobs, events, sam, new Date(now)) : []), [team, jobs, events, sam, now]);
   const statOf = (id: string) => stats.find((s) => s.worker.id === id);
 
@@ -78,7 +78,7 @@ export default function Station() {
       return;
     }
     if (q.kind === 'machine') {
-      if (!machines[q.id]) { setFlash({ ok: false, text: `No machine ${q.id}.` }); return; }
+      if (!machines[q.id] || machines[q.id].retired) { setFlash({ ok: false, text: `No machine ${q.id} on the floor.` }); return; }
       if (!worker) { setFlash({ ok: false, text: 'Scan your badge first, then the machine.' }); return; }
       setAsk({ type: 'machine', machineId: q.id });
       return;

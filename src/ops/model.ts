@@ -197,6 +197,12 @@ export interface Machine {
   /** Last service and how often it is due (days). */
   lastService?: string;
   serviceDays?: number;
+  /** Make and serial number, for spares and warranty. */
+  make?: string;
+  serial?: string;
+  addedBy?: string;
+  /** Taken off the floor: hidden from operators, kept for history. */
+  retired?: boolean;
 }
 
 export type RequestType = 'machine' | 'needle' | 'supplies' | 'leave' | 'complaint' | 'other';
