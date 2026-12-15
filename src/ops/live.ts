@@ -8,7 +8,7 @@ import { useOrders } from '../store/orders';
 import type { Customer, FabricStock, Order, TrimStock } from '../types';
 import { db, type Unsub } from './db';
 import { newOrderPatch } from './flow';
-import type { FloorRequest, Machine, Routing, Thread, ThreadMsg, Assignment, CustomerUpdate, Job, JobEvent, Line, PickLine, SamTable, StaffUser, StockItem, StockMove, Worker } from './model';
+import type { WorkCalendar, FloorRequest, Machine, Routing, Thread, ThreadMsg, Assignment, CustomerUpdate, Job, JobEvent, Line, PickLine, SamTable, StaffUser, StockItem, StockMove, Worker } from './model';
 
 type OrderRow = Order & { updates?: Record<string, CustomerUpdate> };
 
@@ -31,13 +31,14 @@ export interface FactoryState {
   threads: Record<string, Thread>;
   threadMsgs: Record<string, Record<string, ThreadMsg>>;
   routing: Routing | null;
+  calendar: WorkCalendar | null;
   /** My read marks: thread id -> last seen. */
   reads: Record<string, string>;
 }
 
 const empty: FactoryState = {
   loaded: false, jobs: {}, events: {}, orders: {}, customers: {}, items: {}, moves: {}, picks: {}, workers: {}, users: {}, lines: {}, sam: null, assign: {},
-  machines: {}, requests: {}, threads: {}, threadMsgs: {}, routing: null, reads: {},
+  machines: {}, requests: {}, threads: {}, threadMsgs: {}, routing: null, calendar: null, reads: {},
 };
 
 export const useFactory = create<FactoryState>(() => ({ ...empty }));
@@ -46,7 +47,7 @@ const PATHS: [keyof FactoryState, string][] = [
   ['jobs', 'jobs'], ['events', 'jobEvents'], ['orders', 'orders'], ['customers', 'customers'], ['items', 'stock/items'],
   ['moves', 'stock/moves'], ['picks', 'picks'], ['workers', 'workers'], ['users', 'users'], ['lines', 'planning/lines'],
   ['sam', 'planning/sam'], ['assign', 'planning/assign'], ['machines', 'machines'], ['requests', 'requests'],
-  ['threads', 'threads'], ['threadMsgs', 'threadMsgs'], ['routing', 'settings/routing'],
+  ['threads', 'threads'], ['threadMsgs', 'threadMsgs'], ['routing', 'settings/routing'], ['calendar', 'settings/calendar'],
 ];
 
 let offs: Unsub[] = [];
@@ -68,7 +69,7 @@ export function startFactorySync(uid?: string) {
   offs = paths.map(([key, path]) => {
     let first = true;
     return db().watch(path, (v) => {
-      useFactory.setState({ [key]: v ?? (key === 'sam' || key === 'routing' ? null : {}) } as Partial<FactoryState>);
+      useFactory.setState({ [key]: v ?? (key === 'sam' || key === 'routing' || key === 'calendar' ? null : {}) } as Partial<FactoryState>);
       if (first) { first = false; if (--pending === 0) useFactory.setState({ loaded: true }); }
       if (key === 'items') mirrorStock(v as Record<string, StockItem> | null);
       if (key === 'orders' || key === 'customers') mirrorOrders();

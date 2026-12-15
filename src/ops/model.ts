@@ -137,15 +137,19 @@ export interface Line {
   name: string;
   dept: Dept;
   people: number;
-  minutesPerDay: number; // per person
+  /** Per person; the calendar's shift replaces this when it is set. */
+  minutesPerDay: number;
   efficiency: number; // 0-100
+  /** Efficiency for each garment type on this line (product-type profile), %. */
+  garmentEff?: Partial<Record<GarmentTypeId, number>>;
 }
 
 /** /planning/sam/{garment}/{dept}: standard minutes per garment. */
 export type SamTable = Record<GarmentTypeId, Record<Dept, number>>;
 
 /** /planning/assign/{jobId}: sewing line and running order chosen by the planner. */
-export interface Assignment { line: string; seq: number }
+/** `startup`: the planner switched the learning curve on or off for this order (FastReact's "Change start up"). */
+export interface Assignment { line: string; seq: number; startup?: boolean }
 
 /** /orders/{id}/updates/{pushId}: what the merchandiser told the customer. */
 export interface CustomerUpdate {
@@ -281,3 +285,21 @@ export const CAN_ASSIGN: Role[] = ['admin', 'founder', 'merch', 'planning'];
 export const DEPT_COLOUR: Record<Dept | 'ready' | 'delivered', string> = {
   pattern: '#257de0', cutting: '#f47230', sewing: '#00b894', finishing: '#f2a600', qc: '#ee7fac', ready: '#008a17', delivered: '#8a8a8a',
 };
+
+/** /settings/calendar: the factory's working time. Planning skips off days and holidays. */
+export interface WorkCalendar {
+  start: string; // '09:30'
+  end: string; // '18:30'
+  lunchMin: number; // 30
+  /** Days of the week off: 0 = Sunday. */
+  weeklyOff: number[];
+  holidays: Record<string, string>; // 'yyyy-mm-dd' -> name
+  /** Efficiency on the first garment after a line changes garment type (learning curve), %. */
+  changeoverEff: number;
+}
+export const DEFAULT_CALENDAR: WorkCalendar = { start: '09:30', end: '18:30', lunchMin: 30, weeklyOff: [0], holidays: {}, changeoverEff: 85 };
+
+const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
+/** Paid working minutes in a day for one person. 09:30-18:30 less 30 min lunch = 510. */
+export const shiftMinutes = (c: WorkCalendar) => Math.max(0, mins(c.end) - mins(c.start) - c.lunchMin);
+export const shiftStartMin = (c: WorkCalendar) => mins(c.start);

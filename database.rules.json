@@ -124,7 +124,12 @@
     },
     "settings": {
       ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
-      ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin')"
+      "routing": {
+        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin')"
+      },
+      "calendar": {
+        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'planning')"
+      }
     },
     "reads": {
       "$uid": {

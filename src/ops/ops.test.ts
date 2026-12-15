@@ -3,7 +3,8 @@ import { catalogue } from '../data/catalogue';
 import { LocalDb, LocalAuth } from './db';
 import { failJob, issuePatch, newOrderPatch, receivePatch, scanJob } from './flow';
 import { parseQr, qrText, type Job, type StockItem } from './model';
-import { autoPlan, buildPlan, criticalPath, lineCapacity, moveJob, workdayOffset } from './schedule';
+import { autoPlan, buildPlan, criticalPath, lineCapacity, moveJob, workdayOffset, workdays } from './schedule';
+import { DEFAULT_CALENDAR, shiftMinutes } from './model';
 import { DEFAULT_LINES, DEFAULT_SAM, DEFAULT_WORKERS, localSeed, startingStock } from './seed';
 
 const mem = () => {
@@ -98,7 +99,7 @@ describe('planning board', () => {
   const today = new Date('2026-12-14T08:00:00'); // a Monday
   const lineA = DEFAULT_LINES.find((l) => l.id === 'sewing-a')!;
   it('capacity is people x minutes x efficiency', () => {
-    expect(lineCapacity(lineA)).toBe(1080);
+    expect(lineCapacity(lineA)).toBe(1148); // 3 people x 510 min x 75%
   });
   it('counts working days, skipping Sunday', () => {
     expect(workdayOffset(today, new Date('2026-12-21T00:00:00'))).toBe(6);
@@ -115,13 +116,41 @@ describe('planning board', () => {
     expect(a.state).toBe('ok');
     expect(b.state).toBe('late');
     expect(plan.load['sewing-a'][0]).toBeGreaterThan(0);
-    expect(plan.load['sewing-a'][0]).toBeLessThanOrEqual(1080);
+    expect(plan.load['sewing-a'][0]).toBeLessThanOrEqual(plan.capacity['sewing-a']);
   });
   it('auto-plan puts every waiting job on a line, earliest promise first', () => {
     const jobs = [job({ id: 'X', dueDate: '2026-12-20' }), job({ id: 'Y', dueDate: '2026-12-18', stage: 'pattern' }), job({ id: 'Z', garment: 'jacket', stage: 'cutting' })];
     const a = autoPlan(jobs, DEFAULT_LINES, DEFAULT_SAM, {}, today);
     expect(Object.keys(a).sort()).toEqual(['X', 'Y', 'Z']);
     expect(buildPlan(jobs, DEFAULT_LINES, DEFAULT_SAM, a, today).unplanned).toEqual([]);
+  });
+  it('the shift 9:30 to 6:30 with a 30 minute lunch is 510 minutes', () => {
+    expect(shiftMinutes(DEFAULT_CALENDAR)).toBe(510);
+    expect(lineCapacity(lineA, DEFAULT_CALENDAR)).toBe(Math.round(3 * 510 * 0.75));
+  });
+  it('Sundays and holidays are skipped, so the plan moves', () => {
+    const cal = { ...DEFAULT_CALENDAR, holidays: { '2026-12-25': 'Christmas' } };
+    const days = workdays(today, 12, cal).map((d) => d.getDate());
+    expect(days).not.toContain(20); // Sunday
+    expect(days).not.toContain(25); // holiday
+    const jobs = [job({ id: 'A', garment: 'jacket', stage: 'sewing', dueDate: '2027-01-30' })];
+    const a = { A: { line: 'sewing-a', seq: 1 } };
+    const plain = buildPlan(jobs, DEFAULT_LINES, DEFAULT_SAM, a, today, 12, DEFAULT_CALENDAR).bars[0];
+    const off = buildPlan(jobs, DEFAULT_LINES, DEFAULT_SAM, a, today, 12, { ...DEFAULT_CALENDAR, holidays: { '2026-12-14': 'Closed' } });
+    expect(off.days[0].getDate()).toBe(15);
+    expect(plain.end).toBeGreaterThan(0);
+  });
+  it('a change of garment on a line runs slower (learning curve)', () => {
+    const jobs = [job({ id: 'S', garment: 'shirt', stage: 'sewing' }), job({ id: 'T', garment: 'trouser', stage: 'sewing' }), job({ id: 'T2', garment: 'trouser', stage: 'sewing' })];
+    const p = buildPlan(jobs, DEFAULT_LINES, DEFAULT_SAM, { S: { line: 'sewing-a', seq: 1 }, T: { line: 'sewing-a', seq: 2 }, T2: { line: 'sewing-a', seq: 3 } }, today, 12, DEFAULT_CALENDAR);
+    const t = p.bars.find((b) => b.jobId === 'T')!, t2 = p.bars.find((b) => b.jobId === 'T2')!;
+    expect(t.learning).toBe(true);
+    expect(t2.learning).toBe(false);
+    expect(t.end - t.start).toBeGreaterThan(t2.end - t2.start);
+    // The planner can switch the start-up curve off, or on for any order.
+    const p2 = buildPlan(jobs, DEFAULT_LINES, DEFAULT_SAM, { S: { line: 'sewing-a', seq: 1 }, T: { line: 'sewing-a', seq: 2, startup: false }, T2: { line: 'sewing-a', seq: 3, startup: true } }, today, 12, DEFAULT_CALENDAR);
+    expect(p2.bars.find((b) => b.jobId === 'T')!.learning).toBe(false);
+    expect(p2.bars.find((b) => b.jobId === 'T2')!.learning).toBe(true);
   });
   it('dragging a job renumbers the line', () => {
     const a = moveJob({ A: { line: 'sewing-a', seq: 1 }, B: { line: 'sewing-a', seq: 2 } }, 'C', 'sewing-a', 1, new Set(['A', 'B', 'C']));

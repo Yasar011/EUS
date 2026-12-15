@@ -12,7 +12,7 @@ export const STATUS = { good: '#0aac23', warning: '#fbb315', critical: '#dc3c3d'
 
 export function PageHead({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4 lg:pr-[150px]">
       <div>
         <h1 className="font-sans font-semibold tracking-[-0.02em] text-[30px] leading-[1.05] text-ink md:text-[36px]">{title}</h1>
         {sub && <p className="mt-1.5 text-[14px] text-ink/65">{sub}</p>}

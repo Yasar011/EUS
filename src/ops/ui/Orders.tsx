@@ -108,7 +108,7 @@ const MS_TEXT: Record<Milestone['state'], string> = { done: 'Done', doneLate: 'D
 
 function OrderSheet({ orderId, onClose }: { orderId: string | null; onClose: () => void }) {
   const user = useAuth((s) => s.user)!;
-  const { orders, jobs, customers, events, picks, lines, sam } = useFactory();
+  const { orders, jobs, customers, events, picks, lines, sam, calendar } = useFactory();
   const openTp = useTechPack((s) => s.open);
   const [text, setText] = useState('');
   const [newDate, setNewDate] = useState('');
@@ -122,7 +122,7 @@ function OrderSheet({ orderId, onClose }: { orderId: string | null; onClose: () 
   const first = (c?.name ?? job.customerName).split(' ')[0];
   const evs = Object.values(events[job.id] ?? {}).sort((a, b) => a.at.localeCompare(b.at));
   const fabricTaken = Object.values(picks[job.id] ?? {}).find((p) => p.code.startsWith('FAB-'))?.takenAt;
-  const cp = sam ? criticalPath(job, evs, Object.values(lines), sam, new Date(), fabricTaken) : [];
+  const cp = sam ? criticalPath(job, evs, Object.values(lines), sam, new Date(), fabricTaken, calendar ?? undefined) : [];
   const ups = Object.values(o.updates ?? {}).sort((a, b) => b.at.localeCompare(a.at));
   const phone = (c?.phone ?? '').replace(/\D/g, '');
   const canTalk = can.updateCustomers(user.role);

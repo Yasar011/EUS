@@ -7,15 +7,15 @@ import { buttonsNeeded } from '../logic/stock';
 import { totalPrice } from '../logic/pricing';
 import type { Customer, GarmentTypeId, Order, Selection } from '../types';
 import { codeFor, newOrderPatch, statusFor } from './flow';
-import { DEFAULT_ROUTING, DEPTS, jobIdFor, type Assignment, type FloorRequest, type Machine, type Thread, type ThreadMsg, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type StaffUser, type StockItem, type StockMove, type Worker } from './model';
+import { DEFAULT_CALENDAR, DEFAULT_ROUTING, DEPTS, jobIdFor, type Assignment, type FloorRequest, type Machine, type Thread, type ThreadMsg, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type StaffUser, type StockItem, type StockMove, type Worker } from './model';
 
 export const DEFAULT_LINES: Line[] = [
-  { id: 'pattern-1', name: 'Pattern table', dept: 'pattern', people: 1, minutesPerDay: 480, efficiency: 90 },
-  { id: 'cutting-1', name: 'Cutting table', dept: 'cutting', people: 1, minutesPerDay: 480, efficiency: 90 },
-  { id: 'sewing-a', name: 'Line A · shirts and trousers', dept: 'sewing', people: 3, minutesPerDay: 480, efficiency: 75 },
-  { id: 'sewing-b', name: 'Line B · tailoring', dept: 'sewing', people: 3, minutesPerDay: 480, efficiency: 70 },
-  { id: 'finishing-1', name: 'Finishing and press', dept: 'finishing', people: 2, minutesPerDay: 480, efficiency: 85 },
-  { id: 'qc-1', name: 'Quality check', dept: 'qc', people: 1, minutesPerDay: 480, efficiency: 95 },
+  { id: 'pattern-1', name: 'Pattern table', dept: 'pattern', people: 1, minutesPerDay: 510, efficiency: 90 },
+  { id: 'cutting-1', name: 'Cutting table', dept: 'cutting', people: 1, minutesPerDay: 510, efficiency: 90 },
+  { id: 'sewing-a', name: 'Line A · shirts and trousers', dept: 'sewing', people: 3, minutesPerDay: 510, efficiency: 75, garmentEff: { shirt: 80, trouser: 75, jacket: 60 } },
+  { id: 'sewing-b', name: 'Line B · tailoring', dept: 'sewing', people: 3, minutesPerDay: 510, efficiency: 70, garmentEff: { jacket: 72, shirt: 68, trouser: 70 } },
+  { id: 'finishing-1', name: 'Finishing and press', dept: 'finishing', people: 2, minutesPerDay: 510, efficiency: 85 },
+  { id: 'qc-1', name: 'Quality check', dept: 'qc', people: 1, minutesPerDay: 510, efficiency: 95 },
 ];
 
 /** Standard minutes per garment, per department (a starting point to adjust). */
@@ -124,6 +124,7 @@ export function firstRunData(by: string): Record<string, unknown> {
     'counters/worker': DEFAULT_WORKERS.length,
     'counters/machine': DEFAULT_MACHINES.length,
     'settings/routing': DEFAULT_ROUTING,
+    'settings/calendar': { ...DEFAULT_CALENDAR, holidays: { '2026-12-25': 'Christmas', '2027-01-01': 'New Year', '2027-01-26': 'Republic Day' } },
   };
   stock.forEach((s) => { patch[`stock/items/${s.code}`] = s; });
   // One key per machine: the rules allow the admin to create each machine, not to replace the list.

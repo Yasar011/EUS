@@ -119,7 +119,7 @@ export default function Inbox() {
   );
 }
 
-function ThreadView({ t }: { t: Thread }) {
+export function ThreadView({ t, onBack }: { t: Thread; onBack?: () => void }) {
   const me = useAuth((s) => s.user)!;
   const msgs = useFactory((s) => s.threadMsgs[t.id]);
   const go = useNav((s) => s.go);
@@ -132,6 +132,7 @@ function ThreadView({ t }: { t: Thread }) {
     <Section className="flex min-h-[420px] flex-col" accent={t.urgent ? '#dc3c3d' : t.kind === 'task' ? '#257de0' : '#f9c405'}>
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eeece7] pb-4">
         <div>
+          {onBack && <button type="button" onClick={onBack} className="mb-1 text-[13px] text-ink/60 hover:text-ink" data-testid="thread-back">← All messages</button>}
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-sans font-semibold tracking-[-0.02em] text-[22px] leading-tight text-ink">{t.subject}</h2>
             {t.urgent && <Pill tone="dark">Urgent</Pill>}
@@ -168,7 +169,7 @@ function ThreadView({ t }: { t: Thread }) {
   );
 }
 
-function Compose({ kind, onClose, onSent }: { kind: null | 'message' | 'task'; onClose: () => void; onSent: (id: string) => void }) {
+export function Compose({ kind, onClose, onSent }: { kind: null | 'message' | 'task'; onClose: () => void; onSent: (id: string) => void }) {
   const me = useAuth((s) => s.user)!;
   const users = useFactory((s) => s.users);
   const allowed = MESSAGE_RULES[me.role];
@@ -322,5 +323,74 @@ export function RequestSheet({ open, onClose, who, type: preset, machineId, onDo
         }}><Send className="h-4 w-4" />Send request</Btn>
       </div>
     </Sheet>
+  );
+}
+
+/**
+ * Messages in a panel down the side of any screen: unread and urgent first,
+ * reply in place, or open the full Messages screen.
+ */
+export function QuickInbox({ onClose }: { onClose: () => void }) {
+  const me = useAuth((s) => s.user)!;
+  const { threads, requests, reads } = useFactory();
+  const go = useNav((s) => s.go);
+  const [open, setOpen] = useState<string | null>(null);
+  const [compose, setCompose] = useState<null | 'message' | 'task'>(null);
+  const unread = (t: Thread) => t.status === 'open' && (!reads[t.id] || reads[t.id] < t.lastAt);
+  const list = Object.values(threads).filter((t) => threadIsMine(t, me) && t.status === 'open')
+    .sort((a, b) => Number(unread(b)) - Number(unread(a)) || Number(b.urgent) - Number(a.urgent) || b.lastAt.localeCompare(a.lastAt));
+  const reqs = Object.values(requests).filter((r) => r.status === 'open' && (r.to === me.role || me.role === 'admin')).sort((a, b) => Number(b.urgent) - Number(a.urgent) || b.createdAt.localeCompare(a.createdAt));
+  const current = open ? threads[open] : undefined;
+  return (
+    <div className="flex h-full flex-col" data-testid="quick-inbox">
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-[#eeece7] px-5">
+        <div className="text-[18px] font-semibold tracking-[-0.02em] text-ink">Messages</div>
+        <div className="flex items-center gap-1">
+          <Btn size="sm" variant="brand" onClick={() => setCompose('message')} testId="qi-new"><MessageSquarePlus className="h-4 w-4" />New</Btn>
+          <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-lg text-ink/60 hover:bg-[#f6f5f2]" aria-label="Close messages" data-testid="qi-close">×</button>
+        </div>
+      </div>
+      <div className="flex-1 overflow-y-auto p-3">
+        {current ? <ThreadView t={current} onBack={() => setOpen(null)} /> : (
+          <>
+            {reqs.length > 0 && (
+              <div className="mb-3">
+                <div className="px-2 pb-1 text-[12px] font-medium text-ink/55">Floor requests for you · {reqs.length}</div>
+                {reqs.slice(0, 4).map((r) => {
+                  const Icon = REQUEST_ICON[r.type];
+                  return (
+                    <button key={r.id} type="button" onClick={() => { onClose(); go('inbox'); }} className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-[#f6f5f2]">
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg" style={{ background: `${REQUEST_COLOUR[r.type]}1c` }}><Icon className="h-4 w-4" style={{ color: REQUEST_COLOUR[r.type] }} /></span>
+                      <span className="min-w-0 flex-1 text-[13px]"><span className="text-ink">{REQUEST_NAME[r.type]} · {r.fromName}</span>{r.urgent && <b className="ml-1 font-medium text-[#c22f30]">urgent</b>}<span className="block truncate text-ink/55">{r.text}</span></span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="px-2 pb-1 text-[12px] font-medium text-ink/55">Conversations and tasks</div>
+            {list.map((t) => (
+              <button key={t.id} type="button" onClick={() => { setOpen(t.id); void markRead(me.uid, t.id); }} data-testid={`qi-${t.id}`}
+                className={cx('flex w-full items-start gap-3 rounded-lg p-2.5 text-left hover:bg-[#f6f5f2]', t.urgent && unread(t) && 'bg-[#fff1f1]')}>
+                <Avatar name={t.from.name} color={roleColour(t.from.role)} size={32} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5">
+                    <span className={cx('truncate text-[13px]', unread(t) ? 'font-semibold text-ink' : 'text-ink')}>{t.subject}</span>
+                    {t.urgent && <span className="shrink-0 rounded-full bg-[#dc3c3d] px-1.5 text-[10px] leading-[16px] text-white">Urgent</span>}
+                    {t.kind === 'task' && <span className="shrink-0 rounded-full bg-brand px-1.5 text-[10px] leading-[16px] text-ink">Task</span>}
+                  </span>
+                  <span className="block truncate text-[12px] text-ink/60">{t.from.name}: {t.lastText}</span>
+                </span>
+                {unread(t) && <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-[#257de0]" aria-label="Unread" />}
+              </button>
+            ))}
+            {!list.length && <p className="p-4 text-center text-[13px] text-ink/55">No open messages.</p>}
+          </>
+        )}
+      </div>
+      <div className="border-t border-[#eeece7] p-3">
+        <Btn className="w-full" onClick={() => { onClose(); go('inbox'); }} testId="qi-all">Open all messages, tasks and requests</Btn>
+      </div>
+      <Compose kind={compose} onClose={() => setCompose(null)} onSent={(id) => { setCompose(null); setOpen(id); }} />
+    </div>
   );
 }

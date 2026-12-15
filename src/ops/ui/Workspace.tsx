@@ -4,6 +4,8 @@ import {
   Boxes, Wrench, CalendarRange, ClipboardList, Factory, LayoutDashboard, LogOut, Menu, MessageSquare, Shirt, Users, X,
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { QuickInbox } from './Inbox';
 import { create } from 'zustand';
 import { useAuth } from '../../auth';
 import { DEPTS, ROLE_NAME, type Dept, type Role } from '../model';
@@ -87,6 +89,15 @@ export function Workspace({ studio }: { studio: React.ReactNode }) {
   useEffect(() => { if (navUid !== user.uid) useNav.setState({ uid: user.uid, tab: savedTab(user.uid), openOrder: null }); }, [navUid, user.uid]);
   const tab = picked && tabs.includes(picked) ? picked : tabs[0];
   const [menu, setMenu] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  // The sidebar folds to icons; remembered on this device.
+  const [narrow, setNarrow] = useState(() => { try { return localStorage.getItem('eos-sidebar') === 'narrow'; } catch { return false; } });
+  const toggleNarrow = () => setNarrow((n) => { try { localStorage.setItem('eos-sidebar', n ? 'wide' : 'narrow'); } catch { /* ignore */ } return !n; });
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawer(false); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
   const inbox = useInboxCount();
 
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
@@ -105,7 +116,7 @@ export function Workspace({ studio }: { studio: React.ReactNode }) {
             className={cx('flex h-11 items-center gap-3 rounded-lg px-3 text-left text-[14px] transition-colors',
               active ? 'bg-brand text-ink' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
             <Icon className="h-[18px] w-[18px]" strokeWidth={1.7} />
-            <span className="flex-1">{label(t)}</span>
+            <span className={cx('flex-1', narrow && 'lg:hidden')}>{label(t)}</span>
             {t === 'inbox' && inbox.unread > 0 && (
               <span className={cx('min-w-[22px] rounded-full px-1.5 text-center text-[11px] font-medium leading-[20px]', inbox.urgent ? 'bg-[#dc3c3d] text-white' : active ? 'bg-ink text-white' : 'bg-white/20 text-white')} data-testid="inbox-badge">
                 {inbox.unread}
@@ -132,11 +143,15 @@ export function Workspace({ studio }: { studio: React.ReactNode }) {
   return (
     <div className="min-h-[100dvh] bg-[#f6f5f2]" data-testid="workspace">
       {/* Sidebar on wide screens */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[232px] flex-col bg-[#262626] px-4 pb-5 pt-6 lg:flex">
-        <div className="mb-8 px-2 leading-none text-white">
+      <aside className={cx('fixed inset-y-0 left-0 z-30 hidden flex-col bg-[#262626] pb-5 pt-6 transition-[width] duration-300 lg:flex', narrow ? 'w-[76px] px-3' : 'w-[232px] px-4')} data-testid="sidebar" data-narrow={narrow || undefined}>
+        <button type="button" onClick={toggleNarrow} className="absolute -right-3 top-7 z-40 grid h-7 w-7 place-items-center rounded-full bg-white text-ink shadow ring-1 ring-[#e4e2dc]" aria-label={narrow ? 'Open the menu' : 'Fold the menu'} data-testid="sidebar-toggle">
+          {narrow ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+        </button>
+        <div className={cx('mb-8 px-2 leading-none text-white', narrow && 'hidden')}>
           <div className="text-[17px] font-medium tracking-[0.16em]">EUDAEMON</div>
           <div className="mt-1.5 text-[10px] tracking-[0.5em] text-brand">EOS</div>
         </div>
+        {narrow && <div className="mb-8 text-center text-[18px] font-medium tracking-[0.1em] text-white">E</div>}
         <div className="flex-1 overflow-y-auto">{nav}</div>
         {me}
       </aside>
@@ -147,14 +162,27 @@ export function Workspace({ studio }: { studio: React.ReactNode }) {
         </button>
         <div className="text-[16px] font-medium tracking-[0.16em]">EUDAEMON<span className="ml-2 text-[10px] tracking-[0.4em] text-brand">EOS</span></div>
         <div className="ml-auto text-[13px] text-white/70">{label(tab)}</div>
-        {inbox.unread > 0 && tab !== 'inbox' && (
-          <button type="button" onClick={() => go('inbox')} className={cx('rounded-full px-2 text-[12px] leading-[22px]', inbox.urgent ? 'bg-[#dc3c3d]' : 'bg-white/20')} aria-label={`${inbox.unread} new messages`}>{inbox.unread}</button>
-        )}
+        <button type="button" onClick={() => setDrawer(true)} className="relative grid h-10 w-10 place-items-center rounded-lg hover:bg-white/10" aria-label="Messages" data-testid="msg-button-sm">
+          <MessageSquare className="h-5 w-5" />
+          {inbox.unread > 0 && <span className={cx('absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full px-1 text-center text-[10px] leading-[18px]', inbox.urgent ? 'bg-[#dc3c3d]' : 'bg-brand text-ink')}>{inbox.unread}</span>}
+        </button>
       </header>
       {menu && (
         <div className="fixed inset-x-0 top-[60px] z-30 bg-[#262626] px-4 pb-4 lg:hidden">{nav}<div className="mt-3">{me}</div></div>
       )}
-      <main className="w-full px-4 pb-16 pt-6 md:px-8 lg:pl-[264px] lg:pr-8 lg:pt-8">
+      {/* Messages button, top right on every screen */}
+      <button type="button" onClick={() => setDrawer(true)} data-testid="msg-button"
+        className={cx('fixed right-6 top-5 z-30 hidden h-11 items-center gap-2 rounded-full px-4 text-[14px] shadow-md lg:inline-flex', inbox.urgent ? 'bg-[#dc3c3d] text-white' : 'bg-white text-ink ring-1 ring-[#e4e2dc]')}>
+        <MessageSquare className="h-[18px] w-[18px]" />Messages
+        {inbox.unread > 0 && <span className={cx('min-w-[20px] rounded-full px-1.5 text-center text-[11px] leading-[20px]', inbox.urgent ? 'bg-white text-[#c22f30]' : 'bg-[#dc3c3d] text-white')}>{inbox.unread}</span>}
+      </button>
+      {/* The side panel */}
+      <div className={cx('fixed inset-0 z-40 bg-black/20 transition-opacity', drawer ? 'opacity-100' : 'pointer-events-none opacity-0')} onClick={() => setDrawer(false)} aria-hidden />
+      <aside className={cx('fixed inset-y-0 right-0 z-50 w-full max-w-[440px] bg-white shadow-[-20px_0_60px_rgba(0,0,0,.12)] transition-transform duration-300', drawer ? 'translate-x-0' : 'translate-x-full')}
+        aria-label="Messages" aria-hidden={!drawer} data-testid="msg-drawer" data-open={drawer || undefined}>
+        {drawer && <QuickInbox onClose={() => setDrawer(false)} />}
+      </aside>
+      <main className={cx('w-full px-4 pb-16 pt-6 md:px-8 lg:pr-8 lg:pt-8 transition-[padding] duration-300', narrow ? 'lg:pl-[108px]' : 'lg:pl-[264px]')}>
         <div className="mx-auto max-w-[1320px]">
           {!loaded ? <Loading /> : (
             <Suspense fallback={<Loading />}>

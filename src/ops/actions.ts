@@ -158,3 +158,5 @@ export async function logService(m: Machine, by: string, note?: string) {
     [`machineLog/${m.id}/${db().newKey()}`]: { at, by, kind: 'service', ...(note ? { note } : {}) },
   });
 }
+
+export async function saveCalendar(c: import('./model').WorkCalendar) { await db().set('settings/calendar', JSON.parse(JSON.stringify(c))); }
