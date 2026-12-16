@@ -170,7 +170,7 @@ export function Sheet({ open, onClose, title, children, wide, testId }: { open: 
   }, [open, onClose]);
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/25" onClick={onClose} data-testid={testId}>
+    <div className="fixed inset-0 z-[70] flex justify-end bg-black/25" onClick={onClose} data-testid={testId}>
       <div role="dialog" aria-modal aria-label={title} onClick={(e) => e.stopPropagation()}
         className={cx('flex h-full w-full flex-col bg-white shadow-[-20px_0_60px_rgba(0,0,0,.08)]', wide ? 'max-w-[860px]' : 'max-w-[520px]')}>
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-rule px-6">

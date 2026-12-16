@@ -151,6 +151,8 @@ export interface Line {
   efficiency: number; // 0-100
   /** Efficiency for each garment type on this line (product-type profile), %. */
   garmentEff?: Partial<Record<GarmentTypeId, number>>;
+  /** Overtime each working day, minutes per person (0 = none). */
+  overtime?: number;
 }
 
 /** /planning/sam/{garment}/{dept}: standard minutes per garment. */
@@ -423,4 +425,22 @@ export interface PayWeek {
   approvedAt: string;
   total: number;
   lines: Record<string, { name: string; dept: string; pieces: number; earned: number; days: number; topUp: number; pay: number }>;
+}
+
+/**
+ * /planning/scenarios/{id}: a what-if copy of the plan (FastReact's "sandbox").
+ * Changes here never touch the live plan until the planner releases it.
+ */
+export interface Scenario {
+  id: string;
+  name: string;
+  by: string;
+  at: string;
+  /** The running order in this copy. */
+  assign: Record<string, Assignment>;
+  /** Line changes being tried: operators and overtime minutes a day. */
+  lines?: Record<string, { people: number; overtime: number }>;
+  /** Orders that do not exist yet (a new quote, a rush order), to see where they would fit. */
+  tests?: Record<string, { garment: GarmentTypeId; dueDate: string; name: string }>;
+  released?: { by: string; at: string };
 }

@@ -251,3 +251,21 @@ export async function approvePayWeek(week: string, slips: import('./pay').PaySli
   await db().set(`pay/weeks/${week}`, JSON.parse(JSON.stringify(rec)));
   return null;
 }
+
+// ── What-if scenarios (planning/scenarios) ──────────────────────
+type Scn = import('./model').Scenario;
+export async function saveScenario(s: Scn) { await db().set(`planning/scenarios/${s.id}`, JSON.parse(JSON.stringify(s))); }
+export async function deleteScenario(id: string) { await db().set(`planning/scenarios/${id}`, null); }
+/** A copy of the live plan to try things in. */
+export async function newScenario(name: string, assign: Record<string, Assignment>, by: string): Promise<Scn> {
+  const s: Scn = { id: `S${Date.now().toString(36)}`, name, by, at: new Date().toISOString(), assign: JSON.parse(JSON.stringify(assign)) };
+  await saveScenario(s);
+  return s;
+}
+/** Make the what-if the live plan: running order and line changes. Test orders stay behind. */
+export async function releaseScenario(s: Scn, by: string) {
+  const assign = Object.fromEntries(Object.entries(s.assign ?? {}).filter(([id]) => !id.startsWith('TEST-')));
+  const patch: Record<string, unknown> = { 'planning/assign': assign, [`planning/scenarios/${s.id}/released`]: { by, at: new Date().toISOString() } };
+  Object.entries(s.lines ?? {}).forEach(([id, l]) => { patch[`planning/lines/${id}/people`] = l.people; patch[`planning/lines/${id}/overtime`] = l.overtime; });
+  await db().update('', JSON.parse(JSON.stringify(patch)));
+}

@@ -79,13 +79,53 @@ Source: [AIMS360 for apparel manufacturers](https://www.aims360.com/business-mod
 - Piece-rate pay from the scans (BlueCherry's shop-floor pay): rate card, unpaid repairs, daily minimum with top-up, weekly approval and pay slips.
 - Costing per order: a standard cost sheet from the BOM and standard minutes, against actual material issued and minutes scanned, with margin and an over-budget flag (WFX's cost sheet and budget).
 
+## FastReact teardown, second pass (December 2026)
+
+Done with the `product-teardown` method: public material only (no copies of the program, nothing behind a login), every finding tied to a source, guesses marked.
+
+### Sources added
+
+| Source | What it gave |
+|---|---|
+| Coats Digital sitemap: about 80 FastReact pages (product, blog, news, case studies) | Where the feature detail lives |
+| [FastReactPlan product page](https://www.coatsdigital.com/en/manufacturer/fastreactplan/) (read again, with its FAQ) | Six processes: master planning ("control tower"), line and machine planning, MRP, pre-production critical path, reporting and KPIs, systems connectivity. Options: APS, embellishment and laundry planning, last and mould constraints |
+| [What-if scenario planning](https://www.coatsdigital.com/en/blog/production-planning-software-what-if-scenario-planning/) | The rules of a what-if: work on a **copy**, **recalculate everything**, **compare** with the live plan, then **release or discard**. Seven common scenarios: fabric delay, line down, shared process overloaded, buyer pulls a date in, new quote, moving work to another site, seasonal surge |
+| [Capacity planning guide (India)](https://www.coatsdigital.com/en/blog/garment-capacity-planning-software-india-complete-guide/) | Formulas: operators × working minutes × days = available standard minutes; promisable capacity is far below nameplate; efficiency by line and product; changeover; bottleneck processes; overtime is capped by law; job work counts as capacity |
+| ["Learn FastReact Software" tutorial](https://www.youtube.com/watch?v=BAsBUCgykv8) (Kamrul TEX; public thumbnails only, as YouTube asks this server to sign in) | The real Windows program at a factory: menu bar *Edit, Products, Orders, Customers, Update, Reports, Planning, Help*; a red banner *"Read only access – data locked"*; a style picture beside the line list; **grand totals under the board with load and a +/− per period**; order details along the foot; a **"DPR Buyer wise"** report (daily production report by buyer) in a print preview |
+| Coats Digital product and testimonial videos (frames every 3 s) | Mostly animation and interviews; confirms "splitting styles across lines", overtime, material availability and pre-production priorities as the problems the board solves |
+
+### What the evidence says the board does (behaviour)
+
+- **What-if:** copy → change → recalculate load, materials and dates → compare → release or discard. The live plan never changes until release.
+- **Capacity:** people × (shift + overtime) × efficiency for the garment, with a start-up curve after a change of product.
+- **Grand totals:** for each period, the load and the spare (+) or shortfall (−) against capacity. Seen in the tutorial frame; the exact units are a guess (Eos uses hours).
+- **Order confirmation:** check demand against real capacity *before* a date is promised (available to promise).
+- **Reports:** a standard set that includes a daily production report by buyer.
+- **Read only:** a banner when the plan is locked or the user cannot change it.
+
+### Gap list and what was built
+
+| Feature | Seen where | Before | Now |
+|---|---|---|---|
+| What-if copies of the plan, compare, release, discard | Product page, what-if article | No | **Built.** What-if menu and tool; a copy holds its own running order, operators and overtime per line, and test orders; compare shows late orders, load, capacity and each order's ready date, live against what-if; release makes it live (test orders stay behind) |
+| Overtime as capacity | What-if article, capacity guide | No | **Built.** Overtime minutes a day per line (Calendar and lines, and in a what-if); a warning above 2 hours a day |
+| Test orders (new quote, rush) | What-if article | No | **Built.** Added in a what-if; they wait on the holding line, can be planned, and show dashed in purple |
+| Available to promise | Product page FAQ | No | **Built.** *Check a delivery date*: earliest ready date for a new shirt, trouser or jacket on each line, and whether the customer's date can be met |
+| Grand totals with +/− | Tutorial frame | Daily % only | **Built.** A row per week: hours loaded and hours spare or short |
+| Reports menu, daily production report by customer | Tutorial frame | No | **Built.** What each order finished that day and who did it, pieces per department, work waiting; printable |
+| Read-only banner | Tutorial frame | Lock only | **Built.** Shown when the plan is locked or the account can only look |
+| Style picture | Tutorial frame | No | **Built.** In the hover card on each strip |
+| Failure reason codes on late pre-production events | Product page | No | Not yet |
+| Bottleneck processes driven by the sewing plan (embroidery, hand finishing) | Product page, capacity guide | Department load only | Not yet |
+| Several factories and subcontractors on one board | Product page, capacity guide | No | Not yet |
+| Splitting an order across lines | Product video | No | Not yet: one garment per job in Eos |
+
 ## Not built yet (ideas from the research)
 
 - **Job work / contractors** (WFX, AIMS360): send a step such as embroidery or hand-finishing outside, and track it coming back.
 
 - **Splitting an order** across two lines (FastReact's `::2`). Eos makes one garment per job, so splitting matters less, but it would help for bulk or repeat orders.
 - **Several factories** and a master "control tower" board.
-- **What-if planning:** try a plan without saving it.
 - **Failure reason codes** on late events, for analysis.
 - **Style-colour-size matrix** for ready-to-wear runs.
 - **Hourly targets** and a big live line display on the floor.

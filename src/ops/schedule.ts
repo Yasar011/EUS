@@ -4,7 +4,7 @@
 // The bar's length is the job's standard minutes divided by that capacity.
 // Colours: late (finishes after the promise), at risk (less than a day spare),
 // on track. A critical path (time and action) gives every department a date.
-import { DEFAULT_CALENDAR, DEPTS, shiftMinutes, shiftStartMin, type Assignment, type Dept, type Job, type JobEvent, type Line, type SamTable, type WorkCalendar } from './model';
+import { DEFAULT_CALENDAR, DEPTS, shiftMinutes, shiftStartMin, type Assignment, type Dept, type Job, type JobEvent, type Line, type SamTable, type Scenario, type WorkCalendar } from './model';
 
 export type BarState = 'late' | 'risk' | 'ok';
 
@@ -95,9 +95,9 @@ export function workdayOffset(today: Date, date: Date, cal: WorkCalendar = DEFAU
 }
 
 /** Standard minutes a line can earn in a day: people x shift minutes x efficiency. */
-export const lineCapacity = (l: Line, cal?: WorkCalendar) => Math.round(l.people * (cal ? shiftMinutes(cal) : l.minutesPerDay) * (l.efficiency / 100));
+export const lineCapacity = (l: Line, cal?: WorkCalendar) => Math.round(l.people * ((cal ? shiftMinutes(cal) : l.minutesPerDay) + (l.overtime ?? 0)) * (l.efficiency / 100));
 /** Clock minutes the line has in a day (people x shift). */
-export const lineMinutes = (l: Line, cal?: WorkCalendar) => l.people * (cal ? shiftMinutes(cal) : l.minutesPerDay);
+export const lineMinutes = (l: Line, cal?: WorkCalendar) => l.people * ((cal ? shiftMinutes(cal) : l.minutesPerDay) + (l.overtime ?? 0));
 /** The line's efficiency for a garment type (its product-type profile). */
 export const lineEff = (l: Line, garment: Job['garment']) => l.garmentEff?.[garment] ?? l.efficiency;
 
@@ -270,4 +270,75 @@ export function criticalPath(job: Job, events: JobEvent[], lines: Line[], sam: S
     else m.state = 'later';
   }
   return rows;
+}
+
+// ── What-if scenarios and promising dates ─────────────────────────
+
+export const isTestJob = (id: string) => id.startsWith('TEST-');
+
+/** A job for an order that does not exist yet, so it can be planned in a what-if. */
+export function testJob(id: string, t: NonNullable<Scenario['tests']>[string], at: string): Job {
+  return { id, orderId: id, garment: t.garment, styleCode: '', styleName: 'Test order', colourName: '', customerName: t.name || 'Test order', dueDate: t.dueDate, createdAt: at, stage: 'pattern', minutes: {} };
+}
+
+/** The jobs, lines and running order a scenario plans with. */
+export function applyScenario(jobs: Record<string, Job>, lines: Line[], s: Scenario): { jobs: Record<string, Job>; lines: Line[]; assign: Record<string, Assignment> } {
+  const extra = Object.fromEntries(Object.entries(s.tests ?? {}).map(([id, t]) => [id, testJob(id, t, s.at)]));
+  return {
+    jobs: { ...jobs, ...extra },
+    lines: lines.map((l) => (s.lines?.[l.id] ? { ...l, people: s.lines[l.id].people, overtime: s.lines[l.id].overtime } : l)),
+    assign: s.assign ?? {},
+  };
+}
+
+export interface CompareRow { jobId: string; liveLine?: string; line?: string; liveReady?: number; ready?: number; due: number; liveLate: boolean; late: boolean }
+export interface Comparison {
+  rows: CompareRow[];
+  liveLate: number;
+  late: number;
+  /** Sewing load over the days shown, % of capacity. */
+  liveLoad: number;
+  load: number;
+  /** Clock minutes a day added (or taken away) across the sewing lines. */
+  capacityChange: number;
+}
+
+const loadPct = (p: Plan) => {
+  const used = Object.values(p.load).reduce((s, d) => s + d.reduce((a, b) => a + b, 0), 0);
+  const cap = Object.values(p.capacity).reduce((s, c) => s + c, 0) * p.days.length;
+  return cap ? Math.round((used / cap) * 100) : 0;
+};
+
+/** The live plan against a what-if: which orders move, and what happens to lateness and load. */
+export function comparePlans(live: Plan, what: Plan): Comparison {
+  const byLive = new Map(live.bars.map((b) => [b.jobId, b]));
+  const byWhat = new Map(what.bars.map((b) => [b.jobId, b]));
+  const ids = Array.from(new Set([...byLive.keys(), ...byWhat.keys(), ...live.unplanned, ...what.unplanned]));
+  const rows = ids.map((id) => {
+    const a = byLive.get(id), b = byWhat.get(id);
+    return { jobId: id, liveLine: a?.line, line: b?.line, liveReady: a?.ready, ready: b?.ready, due: (b ?? a)?.due ?? 0, liveLate: a?.state === 'late', late: b?.state === 'late' };
+  });
+  const cap = (p: Plan) => Object.values(p.capacity).reduce((s, c) => s + c, 0);
+  return { rows, liveLate: live.bars.filter((b) => b.state === 'late').length, late: what.bars.filter((b) => b.state === 'late').length, liveLoad: loadPct(live), load: loadPct(what), capacityChange: cap(what) - cap(live) };
+}
+
+export interface PromiseOption { line: string; start: Date; end: Date; ready: Date; readyOffset: number }
+
+/**
+ * Available to promise: if a new garment were ordered now and put at the end of
+ * each sewing line, when would it be ready (after pattern, cutting, sewing,
+ * finishing and QC)? Earliest first.
+ */
+export function earliestReady(jobs: Job[], lines: Line[], sam: SamTable, assign: Record<string, Assignment>, today: Date, garment: Job['garment'], cal?: WorkCalendar): PromiseOption[] {
+  const c = cal ?? DEFAULT_CALENDAR;
+  const probe: Job = { ...testJob('TEST-PROBE', { garment, dueDate: ymd(today), name: '' }, today.toISOString()) };
+  const out: PromiseOption[] = [];
+  for (const l of lines.filter((x) => x.dept === 'sewing')) {
+    const seq = Math.max(0, ...Object.values(assign).filter((a) => a.line === l.id).map((a) => a.seq)) + 1;
+    const p = buildPlan([...jobs, probe], lines, sam, { ...assign, [probe.id]: { line: l.id, seq } }, today, 90, cal);
+    const b = p.bars.find((x) => x.jobId === probe.id);
+    if (!b) continue;
+    out.push({ line: l.id, start: offsetToTime(b.start, p.days, c), end: offsetToTime(b.end, p.days, c), ready: offsetToTime(b.ready, p.days, c), readyOffset: b.ready });
+  }
+  return out.sort((a, b) => a.readyOffset - b.readyOffset);
 }

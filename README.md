@@ -106,14 +106,19 @@ After the studio takes an order, the rest of Eudaemon works on it in the same ap
 - **Approve this week** (from the Monday after): the week is saved and locked; nobody can change it, and the database rules refuse a second write. If scans for that week change later, the screen shows the difference to pay the next week.
 - On the floor, each worker sees **Earned this week** on their own screen when they scan their badge.
 
-**FastReact view.** **Open FastReact view** on Planning shows the planning board alone, full screen, with the pre-production plan one tab away. Esc closes it. It has FastReact's **menu bar** (File, Edit, View, Plan, Help) and **icon toolbar**:
+**FastReact view.** **Open FastReact view** on Planning shows the planning board alone, full screen, with the pre-production plan one tab away. Esc closes it. It has FastReact's **menu bar** (File, Edit, View, Plan, What-if, Reports, Help) and **icon toolbar**:
 - close and print;
 - undo and redo (Ctrl+Z, Ctrl+Y);
 - zoom out and in (− and +), back and forward a week, today, and go to a date;
 - find (Ctrl+F);
 - the traffic light (material view), status colours, colour by garment or customer;
 - a load graph per line, and the order panel;
-- lock the plan, and plan the waiting orders.
+- lock the plan (a red *read only* banner shows), and plan the waiting orders;
+- **check a delivery date:** the earliest a new shirt, trouser or jacket could be ready on each line, and whether the customer's date can be met;
+- **what-if:** copy the plan and try changes (move orders, operators and overtime per line, test orders for a new quote or a rush), **compare** with the live plan (late orders, load, capacity, each order's ready date), then **release** it or **discard** it. Nothing changes the live plan until release;
+- **daily production report** by customer (Reports menu), printable.
+
+Under the board, a **grand total** row shows each week's hours loaded and the hours spare (+) or short (−). Overtime per line is set under Calendar and lines. The hover card on a strip shows the style photo.
 
 **Messages and tasks.** A **Messages** button at the top right of every screen opens a side panel, with unread and urgent items first and a reply box. The full Messages screen has the rest. People write to a team or a person, as the rules allow (for example, merchandising can write to the founder and mark it **urgent**: it shows in red at the top of the founder's dashboard until it is read). The founder, admin, merchandising and planning can also give **tasks** with a due date; the receiver marks them done. **Floor requests** go to the team the routing rules name: machine problems to maintenance, needles and supplies to inventory, leave and complaints to the admin. The admin can change this under **People and rules**, which also shows who can message whom and what each role can open.
 

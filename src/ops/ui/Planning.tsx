@@ -11,22 +11,23 @@
 // - the working calendar (shift 9:30 to 6:30 with lunch, weekly off, holidays),
 //   line profiles and standard minutes.
 import {
-  BarChart3, Binoculars, CalendarDays, ChevronsLeft, ChevronsRight, Clock, GripVertical, LocateFixed, Lock, LockOpen, Maximize2, PanelBottom, Palette, Plus,
+  BarChart3, Binoculars, CalendarCheck, CalendarDays, FileBarChart, FlaskConical, ChevronsLeft, ChevronsRight, Clock, GripVertical, LocateFixed, Lock, LockOpen, Maximize2, PanelBottom, Palette, Plus,
   Printer, Redo2, Save, Search, Sparkles, Trash2, Undo2, Users, X, Zap, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../auth';
-import { saveAssign, saveCalendar, saveLine, saveSam } from '../actions';
+import { deleteScenario, newScenario, releaseScenario, saveAssign, saveCalendar, saveLine, saveSam, saveScenario } from '../actions';
+import { catalogue } from '../../data/catalogue';
 import { fmtMinutes } from '../flow';
 import {
-  DEFAULT_CALENDAR, DEPTS, DEPT_COLOUR, DEPT_NAME, garmentLabel, shiftMinutes, type Assignment, type Dept, type Job, type Line, type PickLine, type SamTable, type WorkCalendar,
+  DEFAULT_CALENDAR, DEPTS, DEPT_COLOUR, DEPT_NAME, garmentLabel, shiftMinutes, type Assignment, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type Scenario, type WorkCalendar, STAGE_NAME,
 } from '../model';
 import { useFactory } from '../live';
 import {
-  autoPlan, buildPlan, calendarDays, criticalPath, deptCapacity, lineCapacity, moveJob, offsetToTime, remaining, workdayOffset, ymd, type Bar, type Milestone,
+  applyScenario, autoPlan, buildPlan, calendarDays, comparePlans, earliestReady, isTestJob, type Comparison, criticalPath, deptCapacity, lineCapacity, moveJob, offsetToTime, remaining, workdayOffset, ymd, type Bar, type Milestone,
 } from '../schedule';
-import { Btn, Field, PageHead, Section, cx, day, inputAuto, inputCls } from './kit';
+import { Btn, Field, PageHead, PrintPortal, Section, Sheet, cx, day, inputAuto, inputCls } from './kit';
 import { useDashMotion } from './motion';
 import { can, useNav } from './Workspace';
 
@@ -127,8 +128,17 @@ function FastReactView({ editable, onClose }: { editable: boolean; onClose: () =
 }
 
 function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; boardOnly?: boolean; onClose?: () => void }) {
-  const { jobs, lines, sam, assign, picks, calendar } = useFactory();
+  const { jobs: liveJobs, lines: liveLines, sam, assign: liveAssign, picks, calendar, scenarios, events } = useFactory();
+  const user = useAuth((s) => s.user);
   const go = useNav((s) => s.go);
+  // What-if: the board can show a copy of the plan instead of the live one.
+  const [wfId, setWfId] = useState<string | null>(null);
+  const wf = wfId ? scenarios[wfId] ?? null : null;
+  const applied = useMemo(() => (wf ? applyScenario(liveJobs, Object.values(liveLines), wf) : null), [wf, liveJobs, liveLines]);
+  const jobs = applied?.jobs ?? liveJobs;
+  const assign = applied?.assign ?? liveAssign;
+  const [sheet, setSheet] = useState<null | 'whatif' | 'compare' | 'promise' | 'dpr' | 'release'>(null);
+  const persist = (next: Record<string, Assignment>) => (wf ? saveScenario({ ...wf, assign: next }) : saveAssign(next));
   const cal = calendar ?? DEFAULT_CALENDAR;
   const [horizon, setHorizon] = useState(15);
   const [zoom, setZoom] = useState<keyof typeof ZOOM>('days');
@@ -168,6 +178,7 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [boardOnly]);
+  useEffect(() => { setUndo([]); setRedo([]); }, [wfId]);
   useEffect(() => { if (!note) return; const t = window.setTimeout(() => setNote(''), 2500); return () => window.clearTimeout(t); }, [note]);
   useEffect(() => {
     if (!menu) return;
@@ -177,17 +188,18 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
     return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('scroll', close, true); };
   }, [menu]);
   const today = useMemo(() => new Date(), []);
-  const lineList = Object.values(lines);
+  const lineList = applied?.lines ?? Object.values(liveLines);
   const sewing = lineList.filter((l) => l.dept === 'sewing');
   const jobList = Object.values(jobs);
   const plan = useMemo(() => (sam ? buildPlan(jobList, lineList, sam, assign, today, horizon, cal) : null), [jobList, lineList, sam, assign, today, horizon, cal]);
+  const livePlan = useMemo(() => (wf && sam ? buildPlan(Object.values(liveJobs), Object.values(liveLines), sam, liveAssign, today, horizon, cal) : null), [wf, liveJobs, liveLines, sam, liveAssign, today, horizon, cal]);
   const DAY_W = ZOOM[zoom];
   const OFF = Math.round(DAY_W * 0.5);
   /** Every change to the plan goes through here, so it can be undone. */
   const commit = (next: Record<string, Assignment>) => {
     setUndo((u) => [...u.slice(-29), assign]);
     setRedo([]);
-    return saveAssign(JSON.parse(JSON.stringify(next)));
+    return persist(JSON.parse(JSON.stringify(next)));
   };
 
   // Every calendar day; days off are hatched and half width, as on FastReact's board.
@@ -213,8 +225,8 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
 
   const ZKEYS = Object.keys(ZOOM) as (keyof typeof ZOOM)[];
   tools.current = {
-    undo: () => { if (!undo.length || !canEdit) return; const prev = undo[undo.length - 1]; setUndo((u) => u.slice(0, -1)); setRedo((r) => [...r, assign]); void saveAssign(JSON.parse(JSON.stringify(prev))); setNote('Undone'); },
-    redo: () => { if (!redo.length || !canEdit) return; const next = redo[redo.length - 1]; setRedo((r) => r.slice(0, -1)); setUndo((u) => [...u, assign]); void saveAssign(JSON.parse(JSON.stringify(next))); setNote('Redone'); },
+    undo: () => { if (!undo.length || !canEdit) return; const prev = undo[undo.length - 1]; setUndo((u) => u.slice(0, -1)); setRedo((r) => [...r, assign]); void persist(JSON.parse(JSON.stringify(prev))); setNote('Undone'); },
+    redo: () => { if (!redo.length || !canEdit) return; const next = redo[redo.length - 1]; setRedo((r) => r.slice(0, -1)); setUndo((u) => [...u, assign]); void persist(JSON.parse(JSON.stringify(next))); setNote('Redone'); },
     zoomIn: () => setZoom((z) => ZKEYS[Math.min(ZKEYS.length - 1, ZKEYS.indexOf(z) + 1)]),
     zoomOut: () => setZoom((z) => ZKEYS[Math.max(0, ZKEYS.indexOf(z) - 1)]),
     find: () => findRef.current?.focus(),
@@ -229,6 +241,12 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
     else if (['material', 'status', 'garment', 'customer'].includes(act)) setColourBy(act as ColourBy);
     else if (act === 'graph') setShowGraph((g) => !g);
     else if (act === 'panel') setShowPanel((v) => !v);
+    else if (act === 'whatif') setSheet('whatif');
+    else if (act === 'promise' || act === 'dpr') setSheet(act);
+    else if (act === 'compare') { if (wf) setSheet('compare'); else setNote('Open a what-if first'); }
+    else if (act === 'release') { if (wf && canEdit) setSheet('release'); else setNote('Open a what-if first'); }
+    else if (act === 'discard') { if (wf && canEdit) { void deleteScenario(wf.id); setWfId(null); setNote('What-if discarded; live plan shown'); } }
+    else if (act === 'live') { setWfId(null); setNote('Live plan'); }
     else if (act === 'lock') { setLocked((l) => !l); setNote(locked ? 'Plan unlocked' : 'Plan locked: nothing can be moved'); }
     else if (act === 'autoplan') { if (editable && plan!.unplanned.length) { void commit(autoPlan(jobList, lineList, sam!, assign, today, cal)); setNote('Waiting orders planned'); } }
     else tools.current[act]?.();
@@ -264,7 +282,7 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
   };
   const fill = (b: Bar) => colourBy === 'status' ? frFill(b) : colourBy === 'material' ? matFill(b.jobId, b.progress) : colourBy === 'garment' ? GARMENT_FILL[jobs[b.jobId].garment] : CUSTOMER_FILL[customers.indexOf(jobs[b.jobId].customerName) % CUSTOMER_FILL.length];
   /** FastReact labels strips order::colour::split, e.g. 0012::NAV::1. */
-  const label = (j: Job) => `${j.orderId.slice(-4)}::${(j.colourName.split(' ')[0] || '').slice(0, 3).toUpperCase()}::1`;
+  const label = (j: Job) => isTestJob(j.id) ? `TEST::${j.garment.slice(0, 3).toUpperCase()}::${j.id.slice(5)}` : `${j.orderId.slice(-4)}::${(j.colourName.split(' ')[0] || '').slice(0, 3).toUpperCase()}::1`;
 
   // The holding line: orders not yet on a line, placed to finish on their promised date.
   const holding = plan.unplanned.map((id, i) => {
@@ -350,6 +368,20 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
   const peopleTotal = sewing.reduce((s, l) => s + l.people, 0);
   const capTotal = sewing.reduce((s, l) => s + plan.capacity[l.id], 0);
   const ROW = 70;
+  // Weeks across the board, for the grand-total row.
+  const weeks = (() => {
+    const out: { key: string; x: number; w: number; used: number; cap: number }[] = [];
+    cols.forEach((c) => {
+      const mon = new Date(c.date); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+      const key = ymd(mon);
+      let wk = out[out.length - 1];
+      if (!wk || wk.key !== key) { wk = { key, x: c.x, w: 0, used: 0, cap: 0 }; out.push(wk); }
+      wk.w = c.x + c.w - wk.x;
+      const d = workIdx.indexOf(c);
+      if (d >= 0) { wk.used += sewing.reduce((s, l) => s + (plan.load[l.id][d] ?? 0), 0); wk.cap += capTotal; }
+    });
+    return out;
+  })();
 
   const Strip = ({ b, lane }: { b: Bar; lane?: number }) => {
     const j = jobs[b.jobId];
@@ -358,12 +390,12 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
     const f = fill(b);
     const mat = material(picks[b.jobId]);
     return (
-      <div onPointerDown={startDrag(b.jobId)} onContextMenu={openMenu(b.jobId)} onDoubleClick={() => go('orders', j.orderId)} {...hover(b.jobId)}
+      <div onPointerDown={startDrag(b.jobId)} onContextMenu={openMenu(b.jobId)} onDoubleClick={() => !isTestJob(j.id) && go('orders', j.orderId)} {...hover(b.jobId)}
         data-testid={`bar-${b.jobId}`} data-state={b.state} data-learning={b.learning || undefined}
         className={cx('absolute z-[1] flex cursor-grab touch-none select-none items-center overflow-visible text-[11px] leading-none', drag?.jobId === b.jobId && 'opacity-40')}
         style={{ left: x1, width: w, top: 6 + (lane ?? 0) * 22, height: 20 }}>
         <span className="absolute inset-0 overflow-hidden border border-black/40"
-          style={{ background: f, boxShadow: j.rework ? `inset 0 0 0 2px ${FR.wip}` : sel === b.jobId ? 'inset 0 0 0 2px #111' : undefined }}>
+          style={{ background: isTestJob(j.id) ? '#efe6ff' : f, borderStyle: isTestJob(j.id) ? 'dashed' : undefined, borderColor: isTestJob(j.id) ? '#7b2fbe' : undefined, boxShadow: j.rework ? `inset 0 0 0 2px ${FR.wip}` : sel === b.jobId ? 'inset 0 0 0 2px #111' : undefined }}>
           {b.progress > 0 && <span className="absolute inset-y-0 left-0 bg-white/35" style={{ width: `${b.progress * 100}%` }} aria-hidden />}
           {/* FastReact's start-up mark: a black diagonal at the start of a strip on a learning curve */}
           {b.learning && <span className="absolute left-0 top-0 h-0 w-0 border-l-[9px] border-t-[20px] border-l-transparent border-t-black" style={{ transform: 'translateX(-1px)' }} aria-hidden />}
@@ -390,7 +422,9 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
               ['File', [['Print plan', 'print', 'Ctrl+P'], ['Close', 'close', 'Esc']]],
               ['Edit', [['Undo', 'undo', 'Ctrl+Z'], ['Redo', 'redo', 'Ctrl+Y'], ['Find order', 'find', 'Ctrl+F']]],
               ['View', [['Zoom in', 'zoomIn', '+'], ['Zoom out', 'zoomOut', '−'], ['Go to today', 'today', ''], ['Material view', 'material', ''], ['Status colours', 'status', ''], ['Colour by garment', 'garment', ''], ['Colour by customer', 'customer', ''], ['Load graph', 'graph', ''], ['Order panel', 'panel', '']]],
-              ['Plan', [['Plan waiting orders', 'autoplan', ''], [locked ? 'Unlock plan' : 'Lock plan', 'lock', '']]],
+              ['Plan', [['Plan waiting orders', 'autoplan', ''], ['Check a delivery date', 'promise', ''], [locked ? 'Unlock plan' : 'Lock plan', 'lock', '']]],
+              ['What-if', [['New or open a what-if…', 'whatif', ''], ['Compare with the live plan', 'compare', ''], ['Release to the live plan', 'release', ''], ['Discard this what-if', 'discard', ''], ['Back to the live plan', 'live', '']]],
+              ['Reports', [['Daily production report', 'dpr', '']]],
               ['Help', [['Tap a strip to select; double-tap to open', 'none', ''], ['Drag to move; right-click or hold for more', 'none', '']]],
             ] as [string, [string, string, string][]][]).map(([name, items]) => (
               <div key={name} className="relative">
@@ -448,6 +482,9 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
             <Sep />
             <Tool t={locked ? 'Unlock plan' : 'Lock plan (stop changes)'} onClick={() => runTool('lock')} on={locked} disabled={!canEdit} testId="fr-t-lock">{locked ? <Lock className="h-4 w-4 text-[#c62828]" /> : <LockOpen className="h-4 w-4" />}</Tool>
             <Tool t={`Plan ${plan.unplanned.length} waiting orders`} onClick={() => runTool('autoplan')} disabled={!editable || !plan.unplanned.length} testId="fr-t-autoplan"><Zap className="h-4 w-4 text-[#e0a100]" /></Tool>
+            <Tool t="Check a delivery date" onClick={() => runTool('promise')} testId="fr-t-promise"><CalendarCheck className="h-4 w-4 text-[#1d4f9e]" /></Tool>
+            <Tool t="What-if (try changes on a copy)" onClick={() => runTool('whatif')} on={!!wf} testId="fr-t-whatif"><FlaskConical className="h-4 w-4 text-[#7b2fbe]" /></Tool>
+            <Tool t="Daily production report" onClick={() => runTool('dpr')} testId="fr-t-dpr"><FileBarChart className="h-4 w-4" /></Tool>
             <span className="ml-2 text-[11px] text-[#1b2a3d]/60">{{ weeks: 'Weeks', days: 'Days', hours: 'Hours' }[zoom]} · {horizon} working days{locked ? ' · plan locked' : ''}</span>
             <select value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} className="ml-1 h-7 rounded border border-[#9fb0c6] bg-white text-[12px]" aria-label="Days shown">
               {[10, 15, 25, 40].map((n) => <option key={n} value={n}>{n} days</option>)}
@@ -481,9 +518,20 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find order or customer" className="h-full w-44 bg-transparent px-2 text-[13px] outline-none" aria-label="Find an order" data-testid="plan-find" />
         </form>
         <div className="ml-auto" />
+        <Btn size="sm" onClick={() => setSheet('promise')} testId="promise-open"><CalendarCheck className="h-4 w-4" />Check a date</Btn>
+        <Btn size="sm" onClick={() => setSheet('whatif')} testId="whatif-open"><FlaskConical className="h-4 w-4" />What-if</Btn>
+        <Btn size="sm" onClick={() => setSheet('dpr')} testId="dpr-open"><FileBarChart className="h-4 w-4" />Daily report</Btn>
         {editable && <Btn variant="brand" disabled={!plan.unplanned.length} onClick={() => commit(autoPlan(jobList, lineList, sam, assign, today, cal))} testId="auto-plan"><Sparkles className="h-4 w-4" />Plan {plan.unplanned.length || ''} waiting</Btn>}
       </div>}
 
+      {wf ? (
+        <WhatIfBar s={wf} lines={Object.values(liveLines).filter((l) => l.dept === 'sewing')} editable={editable} cal={cal}
+          onCompare={() => setSheet('compare')} onRelease={() => setSheet('release')} onDiscard={() => runTool('discard')} onLive={() => runTool('live')} />
+      ) : !editable && (
+        <div className="mb-2 rounded-md border border-[#e3b4b4] bg-[#fff4f4] px-3 py-1.5 text-[12px] font-semibold text-[#b3261e]" data-testid="fr-readonly">
+          {canEdit ? 'Read only: the plan is locked. Unlock it to make changes.' : 'Read only: your account can look at the plan but not change it.'}
+        </div>
+      )}
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-ink/70" aria-label="Key">
         {colourBy === 'status' && (<>
           <Key c={FR.onTime} t="On time" /><Key c={FR.lateLight} t="Late up to 5 days" /><Key c={FR.late} t={`Late over 5 days · ${late} late`} />
@@ -529,6 +577,10 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
               <span className="font-semibold text-ink">Sewing · subtotal</span>
               <span className="font-semibold text-[#1d4f9e]">{peopleTotal}</span>
             </div>
+            <div className="flex h-[38px] flex-col justify-center border-b border-[#cfcdc6] bg-[#f6f5f1] px-2.5 leading-tight">
+              <span className="font-semibold text-ink">Grand total by week</span>
+              <span className="text-[11px] text-ink/60">Hours loaded · spare or short</span>
+            </div>
             {showGraph && sewing.map((l) => (
               <div key={`g${l.id}`} className="flex h-[64px] flex-col justify-center border-b border-[#e2e0da] bg-[#f7faf7] px-2.5">
                 <div className="font-semibold text-[#2e7d32]">Load graph</div><div className="text-ink/60">{l.name.split(' ·')[0]} · 100% line</div>
@@ -561,7 +613,7 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
               <div className="relative h-[54px] border-b border-[#cfcdc6]" style={{ background: '#fffbe0' }} data-holding data-testid="holding-line">
                 <Grid cols={cols} />
                 {holding.map((h) => (
-                  <div key={h.id} onPointerDown={startDrag(h.id)} onContextMenu={openMenu(h.id)} onDoubleClick={() => go('orders', h.j.orderId)} data-testid={`holding-${h.id}`}
+                  <div key={h.id} onPointerDown={startDrag(h.id)} onContextMenu={openMenu(h.id)} onDoubleClick={() => !isTestJob(h.id) && go('orders', h.j.orderId)} data-testid={`holding-${h.id}`}
                     className={cx('absolute z-[1] flex cursor-grab touch-none select-none items-center overflow-hidden border border-black/40 text-[11px] font-semibold', drag?.jobId === h.id && 'opacity-40', sel === h.id && 'ring-2 ring-black')}
                     style={{ left: xOf(h.start), width: Math.max(14, xOf(h.end) - xOf(h.start)), top: 6 + h.lane * 22, height: 20, background: '#ffffff' }}>
                     <span className="ml-1 truncate">{label(h.j)}</span>
@@ -603,7 +655,7 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
                       {bars.map((b, i) => (
                         <button key={b.jobId} type="button" data-chip={b.jobId} onPointerDown={startDrag(b.jobId)} onContextMenu={openMenu(b.jobId)} data-testid={`chip-${b.jobId}`}
                           className={cx('inline-flex h-4 shrink-0 touch-none select-none items-center gap-1 border border-[#d4d2cb] bg-white px-1 text-[10px]', drag?.jobId === b.jobId && 'opacity-40')}>
-                          <span className="text-ink/45">{i + 1}</span><span className={cx('font-semibold', b.learning && 'text-[#c80000]')}>{jobs[b.jobId].orderId.slice(-4)}</span>
+                          <span className="text-ink/45">{i + 1}</span><span className={cx('font-semibold', b.learning && 'text-[#c80000]', isTestJob(b.jobId) && 'text-[#7b2fbe]')}>{isTestJob(b.jobId) ? `T${b.jobId.slice(5)}` : jobs[b.jobId].orderId.slice(-4)}</span>
                         </button>
                       ))}
                     </div>
@@ -640,6 +692,16 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
                   );
                 })}
               </div>
+              {/* Grand total for each week: load, then spare (+) or short (−), as under FastReact's board */}
+              <div className="relative h-[38px] border-b border-[#cfcdc6] bg-[#f6f5f1]" data-testid="grand-total">
+                {weeks.map((w) => (
+                  <div key={w.key} className="absolute inset-y-0 flex flex-col items-center justify-center border-l border-[#c80000]/50 text-[10px] font-semibold tabular-nums leading-tight"
+                    style={{ left: w.x, width: w.w }} title={`Week of ${w.key}: ${fmtMinutes(w.used)} loaded of ${fmtMinutes(w.cap)}`} data-testid={`week-total-${w.key}`}>
+                    <span className="text-ink">{Math.round(w.used / 60)} h</span>
+                    <span className={w.cap - w.used < 0 ? 'text-[#c80000]' : 'text-[#1d7a2e]'}>{w.cap - w.used >= 0 ? '+' : '−'}{Math.abs(Math.round((w.cap - w.used) / 60))} h</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -658,7 +720,7 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
             <div><div className="text-[11px] text-ink/50">Promised</div><span className={selBar?.state === 'late' ? 'font-semibold text-[#c80000]' : ''}>{day(selJob.dueDate)}</span></div>
             <div><div className="text-[11px] text-ink/50">Material</div><span style={{ color: MAT[material(picks[selJob.id])].c === '#fbb315' ? '#8a6100' : MAT[material(picks[selJob.id])].c }}>{MAT[material(picks[selJob.id])].t}</span></div>
             <div className="ml-auto flex gap-2">
-              <Btn size="sm" onClick={() => go('orders', selJob.orderId)} testId="panel-open">Open order</Btn>
+              {!isTestJob(selJob.id) && <Btn size="sm" onClick={() => go('orders', selJob.orderId)} testId="panel-open">Open order</Btn>}
               <Btn size="sm" variant="text" onClick={() => setSel(null)}>Clear</Btn>
             </div>
           </div>
@@ -691,6 +753,7 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
 
       {tip && tipBar && tipJob && !drag && !menu && (
         <div className="pointer-events-none fixed z-50 w-[270px] rounded-lg border border-[#cfcdc6] bg-[#fffef5] p-2.5 text-[12px] shadow-xl" style={{ left: Math.min(tip.x + 14, window.innerWidth - 290), top: Math.min(tip.y + 14, window.innerHeight - 200) }} data-testid="bar-tip">
+          {styleImage(tipJob) && <img src={styleImage(tipJob)} alt="" className="float-right ml-2 h-14 w-11 rounded object-cover" />}
           <div className="font-semibold text-ink">{tipJob.orderId} · {label(tipJob)}</div>
           <div className="text-ink/70">{tipJob.customerName} · {garmentLabel(tipJob)}</div>
           <div className="mt-1 text-ink/80">{fmtMinutes(tipBar.minutes)} standard · {tipBar.eff}%{tipBar.learning ? ' (start-up)' : ''}</div>
@@ -716,7 +779,7 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
             };
             return [
               item('Order details', () => setSel(id), 'menu-select'),
-              item('Open the order', () => go('orders', jobs[id].orderId), 'menu-open'),
+              ...(isTestJob(id) ? [] : [item('Open the order', () => go('orders', jobs[id].orderId), 'menu-open')]),
               ...(editable ? [
                 ...sewing.filter((l) => l.id !== a?.line).map((l) => item(`Move to ${l.name.split(' ·')[0]}`, () => void commit(moveJob(assign, id, l.id, 999, openIds)), `menu-move-${l.id}`)),
                 ...(a ? [
@@ -731,6 +794,22 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
           })()}
         </div>
       )}
+      {sheet === 'whatif' && <WhatIfSheet current={wf?.id ?? null} editable={canEdit} by={user?.name ?? ''} assign={liveAssign}
+        onOpen={(id) => { setWfId(id); setSheet(null); setNote(id ? 'What-if opened: changes stay in the copy' : 'Live plan'); }} onClose={() => setSheet(null)} />}
+      {sheet === 'compare' && wf && livePlan && <CompareSheet c={comparePlans(livePlan, plan)} jobs={jobs} lines={lineList} days={plan.days} cal={cal} name={wf.name} onClose={() => setSheet(null)} />}
+      {sheet === 'release' && wf && livePlan && (
+        <Sheet open onClose={() => setSheet(null)} title={`Release “${wf.name}”`} testId="release-sheet">
+          {(() => { const c = comparePlans(livePlan, plan); return (
+            <p className="text-[14px] text-ink/75">The live plan becomes this what-if: running order{Object.keys(wf.lines ?? {}).length ? ', operators and overtime' : ''}. Late orders go from {c.liveLate} to {c.late}.{Object.keys(wf.tests ?? {}).length ? ' Test orders are not real and stay behind; take the real order in the studio.' : ''}</p>
+          ); })()}
+          <div className="mt-5 flex justify-end gap-2">
+            <Btn onClick={() => setSheet(null)}>Cancel</Btn>
+            <Btn variant="solid" testId="release-yes" onClick={async () => { await releaseScenario(wf, user?.name ?? ''); setSheet(null); setWfId(null); setNote('Released: this is now the live plan'); }}>Release to live plan</Btn>
+          </div>
+        </Sheet>
+      )}
+      {sheet === 'promise' && <PromiseSheet jobs={jobList} lines={lineList} sam={sam} assign={assign} cal={cal} what={wf?.name} onClose={() => setSheet(null)} />}
+      {sheet === 'dpr' && <DprSheet jobs={liveJobs} events={events} onClose={() => setSheet(null)} />}
       {drag && <div className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 rounded-md bg-ink px-3 py-1.5 text-[12px] text-white shadow-lg" style={{ left: drag.x, top: drag.y }}>{drag.jobId}</div>}
     </>
   );
@@ -994,12 +1073,13 @@ function CalendarSettings({ editable }: { editable: boolean }) {
       <Section title="Lines and their efficiency by garment" className="xl:col-span-2">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-[14px]">
-            <thead className="text-left text-[12px] text-ink/55"><tr><th className="py-1 font-normal">Line</th><th className="font-normal">People</th><th className="font-normal">Default %</th>{garments.map((g) => <th key={g} className="font-normal capitalize">{g} %</th>)}<th className="text-right font-normal">Standard a day</th></tr></thead>
+            <thead className="text-left text-[12px] text-ink/55"><tr><th className="py-1 font-normal">Line</th><th className="font-normal">People</th><th className="font-normal">Overtime min/day</th><th className="font-normal">Default %</th>{garments.map((g) => <th key={g} className="font-normal capitalize">{g} %</th>)}<th className="text-right font-normal">Standard a day</th></tr></thead>
             <tbody>
               {ls.map((l, i) => (
                 <tr key={l.id} className="border-t border-[#f1efea]">
                   <td className="py-2 pr-2"><input value={l.name} disabled={!editable} onChange={(e) => setLs((x) => x.map((y, k) => (k === i ? { ...y, name: e.target.value } : y)))} className={inputCls} /></td>
                   <td className="pr-2"><input type="number" value={l.people} disabled={!editable} onChange={(e) => setLs((x) => x.map((y, k) => (k === i ? { ...y, people: Number(e.target.value) } : y)))} className={cx(inputAuto, 'w-20')} data-testid={`line-${l.id}-people`} /></td>
+                  <td className="pr-2"><input type="number" min={0} step={15} value={l.overtime ?? 0} disabled={!editable} onChange={(e) => setLs((x) => x.map((y, k) => (k === i ? { ...y, overtime: Number(e.target.value) } : y)))} className={cx(inputAuto, 'w-24')} data-testid={`line-${l.id}-overtime`} /></td>
                   <td className="pr-2"><input type="number" value={l.efficiency} disabled={!editable} onChange={(e) => setLs((x) => x.map((y, k) => (k === i ? { ...y, efficiency: Number(e.target.value) } : y)))} className={cx(inputAuto, 'w-20')} /></td>
                   {garments.map((g) => (
                     <td key={g} className="pr-2"><input type="number" value={l.garmentEff?.[g] ?? ''} placeholder={String(l.efficiency)} disabled={!editable}
@@ -1039,5 +1119,210 @@ function CalendarSettings({ editable }: { editable: boolean }) {
       )}
       {saved && <div role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-5 py-2.5 text-[14px] text-white shadow-lg" data-testid="cal-saved">{saved}</div>}
     </div>
+  );
+}
+
+const styleImage = (j: Job) => catalogue.styles.find((s) => s.code === j.styleCode && s.garmentTypeId === j.garment)?.image;
+const GARMENTS: Job['garment'][] = ['shirt', 'trouser', 'jacket'];
+const dt = (d: Date) => d.toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+/** The what-if strip above the board: what is being tried, and the ways out. */
+function WhatIfBar({ s, lines, editable, cal, onCompare, onRelease, onDiscard, onLive }: {
+  s: Scenario; lines: Line[]; editable: boolean; cal: WorkCalendar; onCompare: () => void; onRelease: () => void; onDiscard: () => void; onLive: () => void;
+}) {
+  const [g, setG] = useState<Job['garment']>('shirt');
+  const [due, setDue] = useState('');
+  const [name, setName] = useState('');
+  const setLine = (id: string, patch: Partial<{ people: number; overtime: number }>) => {
+    const base = lines.find((l) => l.id === id)!;
+    const cur = s.lines?.[id] ?? { people: base.people, overtime: base.overtime ?? 0 };
+    void saveScenario({ ...s, lines: { ...(s.lines ?? {}), [id]: { ...cur, ...patch } } });
+  };
+  const n = Object.keys(s.tests ?? {}).length;
+  return (
+    <div className="mb-2 rounded-md border-2 border-dashed border-[#7b2fbe] bg-[#f7f1ff] px-3 py-2 text-[12px] text-[#3b1a66]" data-testid="whatif-bar">
+      <div className="flex flex-wrap items-center gap-2">
+        <FlaskConical className="h-4 w-4" />
+        <b className="text-[13px]">What-if: {s.name}</b>
+        <span className="text-[#3b1a66]/70">A copy. Nothing here changes the live plan until you release it.</span>
+        <div className="ml-auto flex flex-wrap gap-1.5">
+          <Btn size="sm" onClick={onCompare} testId="whatif-compare">Compare with live</Btn>
+          {editable && <Btn size="sm" variant="solid" onClick={onRelease} testId="whatif-release">Release</Btn>}
+          {editable && <Btn size="sm" onClick={onDiscard} testId="whatif-discard">Discard</Btn>}
+          <Btn size="sm" variant="text" onClick={onLive} testId="whatif-live">Back to live plan</Btn>
+        </div>
+      </div>
+      <div className="mt-2 flex flex-wrap items-end gap-x-5 gap-y-2">
+        {lines.map((l) => {
+          const v = s.lines?.[l.id] ?? { people: l.people, overtime: l.overtime ?? 0 };
+          return (
+            <div key={l.id} className="flex items-end gap-2">
+              <span className="pb-1.5 font-semibold">{l.name.split(' ·')[0]}</span>
+              <label className="flex flex-col">Operators<input type="number" min={0} value={v.people} disabled={!editable} onChange={(e) => setLine(l.id, { people: Number(e.target.value) })} className="h-7 w-16 rounded border border-[#b9a3dc] bg-white px-1.5" data-testid={`wf-people-${l.id}`} /></label>
+              <label className="flex flex-col">Overtime min/day<input type="number" min={0} step={15} value={v.overtime} disabled={!editable} onChange={(e) => setLine(l.id, { overtime: Number(e.target.value) })} className="h-7 w-20 rounded border border-[#b9a3dc] bg-white px-1.5" data-testid={`wf-ot-${l.id}`} /></label>
+              {v.overtime > 120 && <span className="pb-1.5 text-[#b3261e]">Over 2 h a day: check the legal limit</span>}
+            </div>
+          );
+        })}
+        {editable && (
+          <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (!due) return; const id = `TEST-${n + 1}`; void saveScenario({ ...s, tests: { ...(s.tests ?? {}), [id]: { garment: g, dueDate: due, name: name.trim() || `Test order ${n + 1}` } } }); setName(''); }}>
+            <span className="pb-1.5 font-semibold">Try a new order</span>
+            <label className="flex flex-col">Garment<select value={g} onChange={(e) => setG(e.target.value as Job['garment'])} className="h-7 rounded border border-[#b9a3dc] bg-white px-1" data-testid="wf-test-garment">{GARMENTS.map((x) => <option key={x} value={x}>{x[0].toUpperCase() + x.slice(1)}</option>)}</select></label>
+            <label className="flex flex-col">Needed by<input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="h-7 rounded border border-[#b9a3dc] bg-white px-1" data-testid="wf-test-due" /></label>
+            <label className="flex flex-col">Customer<input value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" className="h-7 w-28 rounded border border-[#b9a3dc] bg-white px-1.5" /></label>
+            <Btn size="sm" type="submit" disabled={!due} testId="wf-test-add"><Plus className="h-3.5 w-3.5" />Add</Btn>
+          </form>
+        )}
+        <span className="pb-1.5 text-[#3b1a66]/70">{fmtMinutes(shiftMinutes(cal))} shift · test orders wait on the holding line; drag them on or use Plan waiting</span>
+      </div>
+    </div>
+  );
+}
+
+/** Open, start or remove what-if copies of the plan. */
+function WhatIfSheet({ current, editable, by, assign, onOpen, onClose }: {
+  current: string | null; editable: boolean; by: string; assign: Record<string, Assignment>; onOpen: (id: string | null) => void; onClose: () => void;
+}) {
+  const scenarios = useFactory((s) => s.scenarios);
+  const list = Object.values(scenarios).sort((a, b) => Number(!!a.released) - Number(!!b.released) || b.at.localeCompare(a.at));
+  const [name, setName] = useState(`What-if ${list.length + 1}`);
+  return (
+    <Sheet open onClose={onClose} title="What-if planning" testId="whatif-sheet">
+      <p className="text-[14px] text-ink/70">Try a change on a copy of the plan: move orders, add operators or overtime, or add a test order for a new quote or a rush. Compare it with the live plan, then release it or throw it away.</p>
+      {editable && (
+        <form className="mt-4 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const s = await newScenario(name.trim() || 'What-if', assign, by); onOpen(s.id); }}>
+          <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} aria-label="Name of the what-if" data-testid="whatif-name" />
+          <Btn variant="solid" type="submit" testId="whatif-new"><FlaskConical className="h-4 w-4" />Copy the live plan</Btn>
+        </form>
+      )}
+      <ul className="mt-5 divide-y divide-[#efede8] text-[14px]" data-testid="whatif-list">
+        {current && <li className="py-2"><Btn size="sm" variant="text" onClick={() => onOpen(null)}>Back to the live plan</Btn></li>}
+        {list.map((s) => (
+          <li key={s.id} className="flex items-center gap-3 py-2.5" data-testid={`whatif-${s.id}`}>
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">{s.name}{current === s.id && <span className="ml-2 text-[12px] text-[#7b2fbe]">open</span>}</div>
+              <div className="text-[12px] text-ink/55">{s.by} · {day(s.at)}{s.released ? ` · released by ${s.released.by}, ${day(s.released.at)}` : ''}{Object.keys(s.tests ?? {}).length ? ` · ${Object.keys(s.tests ?? {}).length} test orders` : ''}</div>
+            </div>
+            {!s.released && <Btn size="sm" onClick={() => onOpen(s.id)} testId={`whatif-open-${s.id}`}>Open</Btn>}
+            {editable && <Btn size="sm" variant="text" onClick={() => { void deleteScenario(s.id); if (current === s.id) onOpen(null); }} aria-label={`Delete ${s.name}`}><Trash2 className="h-4 w-4" /></Btn>}
+          </li>
+        ))}
+        {!list.length && <li className="py-2 text-ink/55">No what-ifs yet.</li>}
+      </ul>
+    </Sheet>
+  );
+}
+
+/** Live plan against the what-if, order by order. */
+function CompareSheet({ c, jobs, lines, days, cal, name, onClose }: { c: Comparison; jobs: Record<string, Job>; lines: Line[]; days: Date[]; cal: WorkCalendar; name: string; onClose: () => void }) {
+  const ln = (id?: string) => (id ? lines.find((l) => l.id === id)?.name.split(' ·')[0] ?? id : 'Holding');
+  const when = (o?: number) => (o == null ? '—' : day(offsetToTime(o, days, cal)));
+  const rows = c.rows.filter((r) => r.liveLine !== r.line || Math.abs((r.ready ?? 0) - (r.liveReady ?? 0)) > 0.05 || isTestJob(r.jobId))
+    .sort((a, b) => ((a.ready ?? 99) - (a.liveReady ?? 99)) - ((b.ready ?? 99) - (b.liveReady ?? 99)));
+  const box = (t: string, a: string, b: string, good: boolean | null, id: string) => (
+    <div className="rounded-lg bg-[#f6f5f2] p-3" data-testid={id}><div className="text-[12px] text-ink/55">{t}</div><div className="mt-1 text-[18px] tabular-nums">{a} → <b className={good == null ? '' : good ? 'text-[#0a6b1a]' : 'text-[#c22f30]'}>{b}</b></div></div>
+  );
+  return (
+    <Sheet open onClose={onClose} title={`Compare: live plan → ${name}`} wide testId="compare-sheet">
+      <div className="grid gap-3 sm:grid-cols-3">
+        {box('Late orders', String(c.liveLate), String(c.late), c.late === c.liveLate ? null : c.late < c.liveLate, 'cmp-late')}
+        {box('Sewing load, days shown', `${c.liveLoad}%`, `${c.load}%`, null, 'cmp-load')}
+        {box('Capacity a day', 'live', `${c.capacityChange >= 0 ? '+' : '−'}${fmtMinutes(Math.abs(c.capacityChange))}`, c.capacityChange === 0 ? null : c.capacityChange > 0, 'cmp-cap')}
+      </div>
+      <table className="mt-5 w-full text-[13px]" data-testid="compare-table">
+        <thead className="text-left text-[12px] text-ink/55"><tr className="border-b border-[#e4e2dc]"><th className="py-1.5 font-normal">Order</th><th className="font-normal">Line</th><th className="font-normal">Ready (live → what-if)</th><th className="text-right font-normal">Change</th><th className="pl-3 font-normal">Promise</th></tr></thead>
+        <tbody>
+          {rows.map((r) => {
+            const j = jobs[r.jobId];
+            const d = r.ready != null && r.liveReady != null ? r.ready - r.liveReady : null;
+            return (
+              <tr key={r.jobId} className="border-b border-[#f1efea]" data-testid={`cmp-${r.jobId}`}>
+                <td className="py-1.5">{isTestJob(r.jobId) ? <span className="text-[#7b2fbe]">{j?.customerName} (test, {j?.garment})</span> : <>{j?.orderId}<span className="text-ink/55"> · {j?.customerName}</span></>}</td>
+                <td>{ln(r.liveLine)}{r.liveLine !== r.line && <> → <b>{ln(r.line)}</b></>}</td>
+                <td className="tabular-nums">{when(r.liveReady)} → <span className={r.late ? 'font-semibold text-[#c22f30]' : ''}>{when(r.ready)}</span></td>
+                <td className={cx('text-right tabular-nums', d == null ? 'text-ink/45' : d < 0 ? 'text-[#0a6b1a]' : 'text-[#c22f30]')}>{d == null ? (r.ready != null ? 'new' : 'off plan') : `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(1)} days`}</td>
+                <td className="pl-3">{j ? day(j.dueDate) : ''}{r.late && <span className="ml-1 text-[#c22f30]">late</span>}</td>
+              </tr>
+            );
+          })}
+          {!rows.length && <tr><td colSpan={5} className="py-3 text-ink/55">Nothing changes yet. Move orders, change operators or overtime, or add a test order.</td></tr>}
+        </tbody>
+      </table>
+    </Sheet>
+  );
+}
+
+/** Available to promise: the earliest a new garment could be ready on each line. */
+function PromiseSheet({ jobs, lines, sam, assign, cal, what, onClose }: { jobs: Job[]; lines: Line[]; sam: SamTable; assign: Record<string, Assignment>; cal: WorkCalendar; what?: string; onClose: () => void }) {
+  const [g, setG] = useState<Job['garment']>('shirt');
+  const [wanted, setWanted] = useState('');
+  const opts = useMemo(() => earliestReady(jobs, lines, sam, assign, new Date(), g, cal), [jobs, lines, sam, assign, g, cal]);
+  const best = opts[0];
+  const ok = best && wanted ? ymd(best.ready) <= wanted : null;
+  return (
+    <Sheet open onClose={onClose} title="Check a delivery date" testId="promise-sheet">
+      <p className="text-[14px] text-ink/70">Before promising a date: if this garment were ordered now and put at the end of a line, when would it be ready after pattern, cutting, sewing, finishing and QC?{what ? ` Using the what-if “${what}”.` : ''}</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {GARMENTS.map((x) => <button key={x} type="button" onClick={() => setG(x)} aria-pressed={g === x} data-testid={`promise-${x}`} className={cx('h-9 rounded-full px-4 text-[13px] capitalize', g === x ? 'bg-ink text-white' : 'bg-[#f3f1ec] text-ink')}>{x}</button>)}
+        <label className="ml-auto flex items-center gap-2 text-[13px]">Customer wants it by<input type="date" value={wanted} onChange={(e) => setWanted(e.target.value)} className={cx(inputAuto, 'h-9')} data-testid="promise-wanted" /></label>
+      </div>
+      {best && (
+        <div className={cx('mt-4 rounded-xl p-4', ok === false ? 'bg-[#fdeeee]' : 'bg-[#e4f6e7]')} data-testid="promise-best">
+          <div className="text-[13px] text-ink/65">Earliest ready</div>
+          <div className="text-[22px] font-semibold">{best.ready.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+          <div className="text-[13px] text-ink/70">on {lines.find((l) => l.id === best.line)?.name.split(' ·')[0]} · sewing {dt(best.start)} → {dt(best.end)}</div>
+          {ok != null && <div className={cx('mt-1 text-[14px] font-medium', ok ? 'text-[#0a6b1a]' : 'text-[#b3261e]')} data-testid="promise-verdict">{ok ? 'Yes, that date can be promised.' : 'Not by then on the current plan. Try a what-if with overtime, or move another order.'}</div>}
+        </div>
+      )}
+      <table className="mt-4 w-full text-[13px]"><tbody>
+        {opts.map((o) => <tr key={o.line} className="border-b border-[#f1efea]"><td className="py-1.5">{lines.find((l) => l.id === o.line)?.name.split(' ·')[0]}</td><td>sewing starts {dt(o.start)}</td><td className="text-right">ready {day(o.ready)}</td></tr>)}
+      </tbody></table>
+    </Sheet>
+  );
+}
+
+/** Daily production report (DPR), customer by customer, as FastReact's "DPR buyer wise". */
+function DprSheet({ jobs, events, onClose }: { jobs: Record<string, Job>; events: Record<string, Record<string, JobEvent>>; onClose: () => void }) {
+  const [date, setDate] = useState(ymd(new Date()));
+  const [print, setPrint] = useState(false);
+  const rows = Object.values(jobs).map((j) => {
+    const evs = Object.values(events[j.id] ?? {}).filter((e) => ymd(new Date(e.at)) === date && (e.action === 'end' || e.action === 'pass' || e.action === 'fail'));
+    return { j, evs, minutes: evs.reduce((s, e) => s + (e.minutes ?? 0), 0) };
+  }).filter((r) => r.evs.length);
+  const byCustomer = Array.from(new Set(rows.map((r) => r.j.customerName))).sort();
+  const doneBy = Object.fromEntries(DEPTS.map((d) => [d, rows.reduce((s, r) => s + r.evs.filter((e) => e.dept === d && e.action !== 'fail').length, 0)]));
+  const wip = Object.fromEntries(DEPTS.map((d) => [d, Object.values(jobs).filter((j) => j.stage === d).length]));
+  const table = (
+    <table className="w-full text-[12px]" data-testid="dpr-table">
+      <thead className="text-left text-ink/55"><tr className="border-b border-[#cfcdc6]"><th className="py-1 font-normal">Customer · order</th><th className="font-normal">Garment</th><th className="font-normal">Done today</th><th className="text-right font-normal">Minutes</th><th className="pl-3 font-normal">Now at</th><th className="font-normal">Promised</th></tr></thead>
+      <tbody>
+        {byCustomer.map((cu) => [
+          <tr key={cu}><td colSpan={6} className="pt-2 font-semibold">{cu}</td></tr>,
+          ...rows.filter((r) => r.j.customerName === cu).map((r) => (
+            <tr key={r.j.id} className="border-b border-[#f1efea]">
+              <td className="py-1 pl-3 tabular-nums">{r.j.orderId}</td><td>{garmentLabel(r.j)}</td>
+              <td>{r.evs.map((e) => `${DEPT_NAME[e.dept as Dept] ?? e.dept}${e.action === 'fail' ? ' (sent back)' : ''}${e.workerName ? `, ${e.workerName}` : ''}`).join(' · ')}</td>
+              <td className="text-right tabular-nums">{r.minutes}</td><td className="pl-3">{STAGE_NAME[r.j.stage]}</td><td>{day(r.j.dueDate)}</td>
+            </tr>
+          )),
+        ])}
+        {!rows.length && <tr><td colSpan={6} className="py-3 text-ink/55">Nothing was finished on this day.</td></tr>}
+      </tbody>
+      <tfoot>
+        <tr className="border-t-2 border-ink"><td className="py-1.5 font-semibold" colSpan={2}>Pieces done</td><td colSpan={4}>{DEPTS.map((d) => `${DEPT_NAME[d]} ${doneBy[d]}`).join(' · ')}</td></tr>
+        <tr><td className="py-1 font-semibold" colSpan={2}>Work waiting now</td><td colSpan={4}>{DEPTS.map((d) => `${DEPT_NAME[d]} ${wip[d]}`).join(' · ')}</td></tr>
+      </tfoot>
+    </table>
+  );
+  return (
+    <Sheet open onClose={onClose} title="Daily production report" wide testId="dpr-sheet">
+      <div className="mb-3 flex items-center gap-2">
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={cx(inputAuto, 'h-9')} data-testid="dpr-date" aria-label="Day" />
+        <span className="text-[13px] text-ink/60">{rows.length} orders moved · by customer</span>
+        <Btn size="sm" className="ml-auto" onClick={() => setPrint(true)} testId="dpr-print"><Printer className="h-3.5 w-3.5" />Print</Btn>
+      </div>
+      {table}
+      {print && <PrintPortal onDone={() => setPrint(false)}><div className="font-sans text-[9pt] text-black"><div className="mb-[3mm] flex justify-between border-b-2 border-black pb-[2mm]"><b className="text-[13pt] tracking-[0.2em]">EUDAEMON</b><span>Daily production report, by customer · {new Date(`${date}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div>{table}</div></PrintPortal>}
+    </Sheet>
   );
 }
