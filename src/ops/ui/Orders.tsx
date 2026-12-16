@@ -11,6 +11,7 @@ import { daysToDue, fmtMinutes } from '../flow';
 import { DEPTS, DEPT_COLOUR, STAGE_NAME, qrText, type CustomerUpdate, type Job, type Stage, garmentLabel } from '../model';
 import { useFactory } from '../live';
 import { criticalPath, type Milestone } from '../schedule';
+import { ReasonCell } from './LateReasons';
 import { StageChip, Btn, PageHead, PrintPortal, Qr, Section, Sheet, StateTag, Stat, cx, day, inputAuto, inr, time, textareaCls } from './kit';
 import { FittingsBoard, FittingsSection } from './Fittings';
 import { OrderCost } from './Costing';
@@ -173,6 +174,7 @@ function OrderSheet({ orderId, onClose }: { orderId: string | null; onClose: () 
               <div className="text-[13px] text-ink">{m.label}</div>
               <div className="text-[12px] text-ink/60">Plan {day(m.planned)}</div>
               <div className="text-[12px]" style={{ color: MS_COLOUR[m.state] }}>{m.actual ? `${MS_TEXT[m.state]} ${day(m.actual)}` : MS_TEXT[m.state]}</div>
+              <div className="mt-1"><ReasonCell job={job} m={m} compact /></div>
             </li>
           ))}
         </ol>

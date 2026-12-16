@@ -444,3 +444,34 @@ export interface Scenario {
   tests?: Record<string, { garment: GarmentTypeId; dueDate: string; name: string }>;
   released?: { by: string; at: string };
 }
+
+/** A reason a step was late (FastReact's failure reason codes). /settings/lateCodes holds the list. */
+export interface LateCode { code: string; label: string; group: 'material' | 'customer' | 'production' | 'planning' | 'other' }
+export const LATE_GROUP: Record<LateCode['group'], string> = { material: 'Material', customer: 'Customer', production: 'Production', planning: 'Planning', other: 'Other' };
+export const DEFAULT_LATE_CODES: LateCode[] = [
+  { code: 'FAB', label: 'Fabric late from the supplier', group: 'material' },
+  { code: 'TRM', label: 'Trims or buttons short', group: 'material' },
+  { code: 'FIT', label: 'Fitting moved, or changes asked', group: 'customer' },
+  { code: 'APR', label: 'Waiting for the customer to decide', group: 'customer' },
+  { code: 'PAT', label: 'Pattern needed correcting', group: 'production' },
+  { code: 'RWK', label: 'Rework after QC', group: 'production' },
+  { code: 'MCH', label: 'Machine breakdown', group: 'production' },
+  { code: 'ABS', label: 'Worker absent', group: 'production' },
+  { code: 'CAP', label: 'Line overloaded, plan changed', group: 'planning' },
+  { code: 'RSH', label: 'A rush order went first', group: 'planning' },
+  { code: 'OTH', label: 'Other (write a note)', group: 'other' },
+];
+
+/** /lateReasons/{jobId}/{step}: why a step was late, as recorded. */
+export interface LateReason {
+  code: string;
+  note?: string;
+  by: string;
+  at: string;
+  /** Working days late when it was recorded. */
+  daysLate: number;
+  /** The step's name, kept for reports after the order closes. */
+  step: string;
+  garment: string;
+  customer: string;
+}

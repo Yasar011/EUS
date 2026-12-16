@@ -19,6 +19,8 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '../../auth';
 import { deleteScenario, newScenario, releaseScenario, saveAssign, saveCalendar, saveLine, saveSam, saveScenario } from '../actions';
 import { catalogue } from '../../data/catalogue';
+import { needsReason } from '../late';
+import { LateAnalysis, LateCodesEditor, ReasonCell } from './LateReasons';
 import { fmtMinutes } from '../flow';
 import {
   DEFAULT_CALENDAR, DEPTS, DEPT_COLOUR, DEPT_NAME, garmentLabel, shiftMinutes, type Assignment, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type Scenario, type WorkCalendar, STAGE_NAME,
@@ -883,12 +885,12 @@ const DAY_MS = 86400000;
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
 function CriticalBoard() {
-  const { jobs, events, lines, sam, picks, calendar, assign } = useFactory();
+  const { jobs, events, lines, sam, picks, calendar, assign, lateReasons } = useFactory();
   const go = useNav((s) => s.go);
   const cal = calendar ?? DEFAULT_CALENDAR;
   const now = useMemo(() => new Date(), []);
   const [group, setGroup] = useState<'exec' | 'order'>('exec');
-  const [show, setShow] = useState<'incomplete' | 'all'>('incomplete');
+  const [show, setShow] = useState<'incomplete' | 'all' | 'late'>('incomplete');
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const plan = useMemo(() => (sam ? buildPlan(Object.values(jobs), Object.values(lines), sam, assign, now, 40, cal) : null), [jobs, lines, sam, assign, now, cal]);
   if (!sam || !plan) return null;
@@ -909,7 +911,9 @@ function CriticalBoard() {
       const days = m.actual ? Math.round((startOfDay(m.actual).getTime() - startOfDay(m.planned).getTime()) / DAY_MS) * -1 : Math.round((startOfDay(m.planned).getTime() - today.getTime()) / DAY_MS);
       return { j, m, exec: EXEC[m.key], expected, days };
     });
-  }).filter((r) => (show === 'all' ? true : !r.m.actual))
+  });
+  const unexplained = rows.filter((r) => needsReason(r.m) && !lateReasons[r.j.id]?.[r.m.key]).length;
+  const shown = rows.filter((r) => (show === 'all' ? true : show === 'late' ? needsReason(r.m) : !r.m.actual))
     .sort((a, b) => a.m.planned.getTime() - b.m.planned.getTime());
 
   // Time scale: two weeks back to five weeks ahead.
@@ -922,8 +926,8 @@ function CriticalBoard() {
   for (let d = new Date(from); d <= to; d = new Date(d.getTime() + DAY_MS)) if (d.getDay() === 1) weeks.push(new Date(d));
 
   const groups = group === 'exec'
-    ? Object.values(EXEC).map((e) => ({ key: e, title: e, rows: rows.filter((r) => r.exec === e) })).filter((g) => g.rows.length)
-    : live.sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map((j) => ({ key: j.id, title: `${j.orderId} · ${j.customerName.split(' ')[0]} · ${j.garment}`, rows: rows.filter((r) => r.j.id === j.id) })).filter((g) => g.rows.length);
+    ? Object.values(EXEC).map((e) => ({ key: e, title: e, rows: shown.filter((r) => r.exec === e) })).filter((g) => g.rows.length)
+    : live.sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map((j) => ({ key: j.id, title: `${j.orderId} · ${j.customerName.split(' ')[0]} · ${j.garment}`, rows: shown.filter((r) => r.j.id === j.id) })).filter((g) => g.rows.length);
   const overdueN = rows.filter((r) => r.m.state === 'overdue').length;
 
   return (
@@ -933,8 +937,8 @@ function CriticalBoard() {
         <select value={group} onChange={(e) => setGroup(e.target.value as 'exec' | 'order')} className={cx(inputAuto, 'h-9 text-[13px]')} aria-label="Group by" data-testid="cp-group">
           <option value="exec">By responsible, target date</option><option value="order">By order</option>
         </select>
-        <select value={show} onChange={(e) => setShow(e.target.value as 'incomplete' | 'all')} className={cx(inputAuto, 'h-9 text-[13px]')} aria-label="Events shown" data-testid="cp-show">
-          <option value="incomplete">All incomplete events</option><option value="all">All events</option>
+        <select value={show} onChange={(e) => setShow(e.target.value as 'incomplete' | 'all' | 'late')} className={cx(inputAuto, 'h-9 text-[13px]')} aria-label="Events shown" data-testid="cp-show">
+          <option value="incomplete">All incomplete events</option><option value="late">Late events (need a reason)</option><option value="all">All events</option>
         </select>
         <span className="ml-2 text-ink/60">Update date {today.toLocaleDateString('en-IN')}</span>
         <span className="ml-auto flex items-center gap-3 pr-1 text-[12px]">
@@ -963,6 +967,7 @@ function CriticalBoard() {
               <th className="whitespace-nowrap px-2 font-semibold">Expected</th>
               <th className="whitespace-nowrap px-2 font-semibold">Date done</th>
               <th className="whitespace-nowrap px-2 text-right font-semibold">Event days</th>
+              <th className="whitespace-nowrap px-2 font-semibold">Why late</th>
             </tr>
           </thead>
           <tbody>
@@ -982,7 +987,7 @@ function CriticalBoard() {
                       <span className="absolute inset-y-0 border-l border-dashed border-ink/60" style={{ left: xOfDate(today) }} />
                     </div>
                   </td>
-                  <td colSpan={4} />
+                  <td colSpan={5} />
                 </tr>,
                 ...(collapsed ? [] : g.rows.map((r) => (
                   <tr key={`${g.key}-${r.j.id}-${r.m.key}`} className="border-t border-[#efede8] hover:bg-[#f8f8f6]">
@@ -1000,15 +1005,17 @@ function CriticalBoard() {
                     <td className="whitespace-nowrap px-2 tabular-nums text-[#1d4f9e]">{r.expected ? r.expected.toLocaleDateString('en-IN') : '-'}</td>
                     <td className="whitespace-nowrap px-2 tabular-nums">{r.m.actual ? r.m.actual.toLocaleDateString('en-IN') : '-'}</td>
                     <td className={cx('whitespace-nowrap px-2 text-right font-semibold tabular-nums', r.days < 0 ? 'text-[#e0331f]' : 'text-ink')} data-testid={`inhand-${r.j.id}-${r.m.key}`}>{r.days}</td>
+                    <td className="whitespace-nowrap px-2"><ReasonCell job={r.j} m={r.m} /></td>
                   </tr>
                 ))),
               ];
             })}
-            {!groups.length && <tr><td colSpan={9} className="p-6 text-center text-ink/55">No events.</td></tr>}
+            {!groups.length && <tr><td colSpan={10} className="p-6 text-center text-ink/55">No events.</td></tr>}
           </tbody>
         </table>
       </div>
-      <p className="border-t border-[#efede8] px-3 py-2 text-[12px] text-ink/55">Target dates are planned back from the promised date and move with the plan. Event days: days left to the target; negative means late.</p>
+      <p className="border-t border-[#efede8] px-3 py-2 text-[12px] text-ink/55">Target dates are planned back from the promised date and move with the plan. Event days: days left to the target; negative means late. A late step asks why: pick a reason code.</p>
+      <LateAnalysis unexplained={unexplained} />
     </div>
   );
 }
@@ -1070,6 +1077,7 @@ function CalendarSettings({ editable }: { editable: boolean }) {
         </ul>
       </Section>
 
+      <LateCodesEditor editable={editable} />
       <Section title="Lines and their efficiency by garment" className="xl:col-span-2">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-[14px]">

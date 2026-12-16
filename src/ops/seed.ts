@@ -7,7 +7,7 @@ import { buttonsNeeded } from '../logic/stock';
 import { totalPrice } from '../logic/pricing';
 import type { Customer, GarmentTypeId, Order, Selection } from '../types';
 import { codeFor, newOrderPatch, statusFor } from './flow';
-import { DEFAULT_CALENDAR, DEFAULT_PAY, DEFAULT_RATES, DEFAULT_ROUTING, DEPTS, jobIdFor, type Assignment, type Fitting, type Roll, type Supplier, type PurchaseOrder, type Grn, type FloorRequest, type Machine, type Thread, type ThreadMsg, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type StaffUser, type StockItem, type StockMove, type Worker } from './model';
+import { DEFAULT_CALENDAR, DEFAULT_LATE_CODES, DEFAULT_PAY, DEFAULT_RATES, DEFAULT_ROUTING, DEPTS, jobIdFor, type Assignment, type Fitting, type Roll, type Supplier, type PurchaseOrder, type Grn, type FloorRequest, type Machine, type Thread, type ThreadMsg, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type StaffUser, type StockItem, type StockMove, type Worker } from './model';
 
 export const DEFAULT_LINES: Line[] = [
   { id: 'pattern-1', name: 'Pattern table', dept: 'pattern', people: 1, minutesPerDay: 510, efficiency: 90 },
@@ -140,6 +140,7 @@ export function firstRunData(by: string): Record<string, unknown> {
     'settings/routing': DEFAULT_ROUTING,
     'settings/costing': DEFAULT_RATES,
     'settings/pay': DEFAULT_PAY,
+    'settings/lateCodes': DEFAULT_LATE_CODES,
     'settings/calendar': { ...DEFAULT_CALENDAR, holidays: { '2026-12-25': 'Christmas', '2027-01-01': 'New Year', '2027-01-26': 'Republic Day' } },
   };
   stock.forEach((s) => { patch[`stock/items/${s.code}`] = s; });
@@ -338,6 +339,15 @@ export function localSeed(now = new Date()): Record<string, unknown> {
     Object.assign(job, { stage, minutes, running, ...(idx === 7 ? { rework: true } : {}) });
     put({ [`orders/${id}/status`]: statusFor(stage) });
     events.forEach((e, i) => put({ [`jobEvents/${jobId}/e${String(i).padStart(3, '0')}`]: e }));
+    // A few late steps already explained, so the "why late" report has history.
+    const why: Record<number, [string, string, string, number, string?]> = {
+      0: ['cutting', 'Cut', 'FAB', 3, 'Raymond delivery came 3 days late'], 1: ['sewing', 'Sewn', 'MCH', 1], 3: ['finishing', 'Finished', 'FIT', 2, 'Customer asked for a slimmer sleeve'],
+      5: ['pattern', 'Pattern made', 'APR', 2, 'Waiting for lapel choice'], 7: ['qc', 'Passed QC', 'RWK', 1, 'Collar points uneven'], 9: ['cutting', 'Cut', 'FAB', 2],
+    };
+    if (why[idx]) {
+      const [step, label, code, daysLate, note] = why[idx];
+      put({ [`lateReasons/${jobId}/${step}`]: { code, daysLate, step: label, by: 'Planning', at: clock.toISOString(), garment: p.garment, customer: name, ...(note ? { note } : {}) } });
+    }
     if (stage === 'delivered' || stage === 'ready') {
       put({ [`orders/${id}/updates/u1`]: { text: `Hi ${name.split(' ')[0]}, your Eudaemon ${p.garment} is ready. You can collect it from the studio.`, channel: 'whatsapp', by: 'Merchandising', at: clock.toISOString() } });
     }

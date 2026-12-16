@@ -115,7 +115,7 @@ Done with the `product-teardown` method: public material only (no copies of the 
 | Reports menu, daily production report by customer | Tutorial frame | No | **Built.** What each order finished that day and who did it, pieces per department, work waiting; printable |
 | Read-only banner | Tutorial frame | Lock only | **Built.** Shown when the plan is locked or the account can only look |
 | Style picture | Tutorial frame | No | **Built.** In the hover card on each strip |
-| Failure reason codes on late pre-production events | Product page | No | Not yet |
+| Failure reason codes on late pre-production events | Product page | No | **Built.** A late step (overdue, or done late) shows *Why late?*; the planner, merchandiser, founder or admin picks a code (fabric late, trims short, fitting changes, waiting for the customer, pattern correction, rework after QC, machine breakdown, worker absent, line overloaded, rush order, other with a note). Eos suggests the likely code from its own records. *Why orders are late* adds them up by days lost (a Pareto list) for 30 days, 90 days or all time. Codes are edited under Calendar and lines |
 | Bottleneck processes driven by the sewing plan (embroidery, hand finishing) | Product page, capacity guide | Department load only | Not yet |
 | Several factories and subcontractors on one board | Product page, capacity guide | No | Not yet |
 | Splitting an order across lines | Product video | No | Not yet: one garment per job in Eos |

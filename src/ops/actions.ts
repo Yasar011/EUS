@@ -269,3 +269,8 @@ export async function releaseScenario(s: Scn, by: string) {
   Object.entries(s.lines ?? {}).forEach(([id, l]) => { patch[`planning/lines/${id}/people`] = l.people; patch[`planning/lines/${id}/overtime`] = l.overtime; });
   await db().update('', JSON.parse(JSON.stringify(patch)));
 }
+
+// ── Late reason codes ───────────────────────────────────────────
+export async function saveLateReason(jobId: string, step: string, r: import('./model').LateReason) { await db().set(`lateReasons/${jobId}/${step}`, JSON.parse(JSON.stringify(r))); }
+export async function clearLateReason(jobId: string, step: string) { await db().set(`lateReasons/${jobId}/${step}`, null); }
+export async function saveLateCodes(codes: import('./model').LateCode[]) { await db().set('settings/lateCodes', JSON.parse(JSON.stringify(codes))); }
