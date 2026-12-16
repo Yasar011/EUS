@@ -4,7 +4,7 @@
 // supplies, apply for leave or raise a complaint. Scanning a job card starts
 // it; scanning it again ends it and sends it on (after sewing it shows in QC).
 import {
-  CircleAlert, CircleCheck, FileText, Hammer, LogOut, MessageSquareWarning, Plane, Play, RotateCcw, ScanLine, Square, Wrench,
+  BadgeIndianRupee, CircleAlert, CircleCheck, FileText, Hammer, LogOut, MessageSquareWarning, Plane, Play, RotateCcw, ScanLine, Square, Wrench,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../auth';
@@ -12,12 +12,13 @@ import { useTechPack } from '../../components/TechPack';
 import { qcFail, scan } from '../actions';
 import { daysToDue, fmtMinutes } from '../flow';
 import { people } from '../kpis';
+import { payRulesOf, payWeek, weekOf } from '../pay';
 import {
-  ALTER_NAME, DEPTS, DEPT_COLOUR, DEPT_NAME, REQUEST_NAME, ROLE_NAME, parseQr, type Dept, type Job, type RequestType, type Worker, garmentLabel,
+  ALTER_NAME, DEFAULT_RATES, DEPTS, DEPT_COLOUR, DEPT_NAME, REQUEST_NAME, ROLE_NAME, parseQr, type Dept, type Job, type RequestType, type Worker, garmentLabel,
 } from '../model';
 import { useFactory } from '../live';
 import { REQUEST_COLOUR, RequestSheet } from './Inbox';
-import { Avatar, Btn, PageHead, Pill, Scanner, Section, Sheet, StateTag, Stat, cx, day, inputCls, time, textareaCls } from './kit';
+import { Avatar, Btn, PageHead, Pill, Scanner, Section, Sheet, StateTag, Stat, cx, day, inputCls, inr, time, textareaCls } from './kit';
 import { useDashMotion } from './motion';
 import { can } from './Workspace';
 
@@ -29,7 +30,7 @@ export default function Station() {
   const fixed = (DEPTS as string[]).includes(user.role) ? (user.role as Dept) : null;
   const [deptPick, setDeptPick] = useState<Dept>('sewing');
   const dept = fixed ?? deptPick;
-  const { jobs, workers, picks, machines, events, sam, requests } = useFactory();
+  const { jobs, workers, picks, machines, events, sam, requests, rates, payRules } = useFactory();
   const [workerId, setWorkerId] = useState<string | null>(null);
   const [flash, setFlash] = useState<Flash>(null);
   const [qcJob, setQcJob] = useState<Job | null>(null);
@@ -59,6 +60,8 @@ export default function Station() {
   const deptMachines = Object.values(machines).filter((m) => m.dept === dept && !m.retired).sort((a, b) => a.id.localeCompare(b.id));
   const stats = useMemo(() => (sam ? people(team, jobs, events, sam, new Date(now)) : []), [team, jobs, events, sam, now]);
   const statOf = (id: string) => stats.find((s) => s.worker.id === id);
+  // What the worker has earned this week at the piece rates (before any top-up).
+  const pay = useMemo(() => (sam ? payWeek(weekOf(new Date(now)), team, jobs, events, sam, rates ?? DEFAULT_RATES, payRulesOf(payRules)) : []), [team, jobs, events, sam, rates, payRules, now]);
 
   const act = useCallback(async (job: Job, who: Worker | undefined) => {
     if (!allowed) { setFlash({ ok: false, text: 'This account can only look at this department.' }); return; }
@@ -163,12 +166,16 @@ export default function Station() {
               <LogOut className="h-4 w-4" />Done, next person
             </Btn>
           </div>
-          <div className="grid gap-4 p-5 md:grid-cols-4">
+          <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-5">
             <Stat label="Pieces today" value={todayOf(worker.id).pieces} testId="my-today" color={colour} icon={CircleCheck} />
             <Stat label="Hours today" value={Math.round(todayOf(worker.id).minutes / 6) / 10} color={colour} icon={Play} />
             <Stat label="Pieces this week" value={st?.pieces ?? 0} color={colour} icon={ScanLine} />
             <Stat label="Efficiency this week" value={st?.efficiency == null ? '—' : `${st.efficiency}%`} color={colour} icon={RotateCcw}
               tone={st?.efficiency != null && st.efficiency < 70 ? 'warning' : undefined} note="Standard time ÷ your time" />
+            {(() => { const p = pay.find((x) => x.worker.id === worker.id); return (
+              <Stat label="Earned this week" value={inr(p?.earned ?? 0)} color={colour} icon={BadgeIndianRupee} testId="my-earned"
+                note={p && p.topUp > 0 ? `Topped up to ${inr(p.guarantee)} for ${p.days} day${p.days === 1 ? "" : "s"}` : p?.unpaid ? `${p.unpaid} repair${p.unpaid > 1 ? 's' : ''} not paid` : 'Piece rate'} />
+            ); })()}
           </div>
           <div className="grid gap-5 px-5 pb-5 lg:grid-cols-[1.2fr_1fr]">
             <div className="space-y-4">

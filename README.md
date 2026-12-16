@@ -77,7 +77,7 @@ After the studio takes an order, the rest of Eudaemon works on it in the same ap
 | Who (role) | Sees | Does |
 |---|---|---|
 | Admin | Everything | Adds sign-in accounts and floor workers, prints badges, sets lines and standard minutes |
-| Founder | Dashboard, orders, planning, production, inventory, costing, studio | Watches the business and the margin on every order; can talk to customers |
+| Founder | Dashboard, orders, planning, production, inventory, costing, pay, studio | Watches the business and the margin on every order; can talk to customers |
 | Sales | My dashboard, studio, messages | Takes orders; sees their sales, where their customers' garments are, and fabrics running out |
 | Merchandising | Orders, dashboard | Tracks every order and its critical path, sends WhatsApp/SMS updates (logged), moves promised dates, marks handed over |
 | Planning | Planning board, orders, production | Loads orders onto sewing lines (drag, or **Plan waiting**), edits capacity and standard minutes |
@@ -97,6 +97,14 @@ After the studio takes an order, the rest of Eudaemon works on it in the same ap
 - The screen shows margin on finished orders against the target, revenue, actual cost, budgeted margin, a margin-by-garment chart, where the money goes (material, labour, overhead), and every order with its difference from budget. An order more than 10% over its budget is flagged red.
 - Each order opens a **cost sheet** line by line (standard, actual, difference), which can be printed.
 - **Rates** (₹ a minute for each department, overhead %, target margin %, and the over-budget warning %) are set under Costing. Only the admin and the founder can change them. The starting rates in `src/ops/model.ts` (`DEFAULT_RATES`) are examples: put in your own from your books.
+
+**Piece-rate pay.** The admin and the founder have a **Pay** screen, worked out from the same scans that time the work:
+- **Rate card:** ₹ a piece for each garment and department. Leave a box empty and it uses the standard minutes x the costing rate, so pay and costing agree.
+- **What pays:** each garment pays once per department. Quality check is paid for every check, pass or fail. A **repair after QC sends a piece back is not paid** (the first piece was), unless you tick *Pay repairs after QC*. Doing a step again after a **fitting asks for changes** pays the alteration share (50% to start with), and so does a later department going over a repaired piece again.
+- **Minimum:** every day a worker scanned counts as a day worked, and the week pays at least the daily minimum for those days (₹650 to start with: set your state's minimum wage). The difference shows as a **top-up**.
+- **Pay sheet** for the week (Monday to Sunday): pieces, repairs not paid, time, earned, days, minimum, top-up and pay for each person, a chart, a **pay slip** for each person (printed with signature lines), and **Export CSV** for the accounts.
+- **Approve this week** (from the Monday after): the week is saved and locked; nobody can change it, and the database rules refuse a second write. If scans for that week change later, the screen shows the difference to pay the next week.
+- On the floor, each worker sees **Earned this week** on their own screen when they scan their badge.
 
 **FastReact view.** **Open FastReact view** on Planning shows the planning board alone, full screen, with the pre-production plan one tab away. Esc closes it. It has FastReact's **menu bar** (File, Edit, View, Plan, Help) and **icon toolbar**:
 - close and print;

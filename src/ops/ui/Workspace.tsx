@@ -1,7 +1,7 @@
 // The signed-in shell: a dark sidebar with the screens this person may use,
 // unread and urgent counts, and the screen itself on a light grey workspace.
 import {
-  Boxes, Calculator, Wrench, CalendarRange, ClipboardList, Factory, LayoutDashboard, LogOut, Menu, MessageSquare, Shirt, Users, X,
+  BadgeIndianRupee, Boxes, Calculator, Wrench, CalendarRange, ClipboardList, Factory, LayoutDashboard, LogOut, Menu, MessageSquare, Shirt, Users, X,
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
@@ -22,20 +22,21 @@ const People = lazy(() => import('./People'));
 const Inbox = lazy(() => import('./Inbox'));
 const Maintenance = lazy(() => import('./Maintenance'));
 const Costing = lazy(() => import('./Costing'));
+const Pay = lazy(() => import('./Pay'));
 
-export type Tab = 'overview' | 'inbox' | 'orders' | 'planning' | 'floor' | 'inventory' | 'maintenance' | 'costing' | 'people' | 'studio';
+export type Tab = 'overview' | 'inbox' | 'orders' | 'planning' | 'floor' | 'inventory' | 'maintenance' | 'costing' | 'pay' | 'people' | 'studio';
 
 export const TAB_NAME: Record<Tab, string> = {
-  overview: 'Dashboard', inbox: 'Messages', orders: 'Orders', planning: 'Planning', floor: 'Production', inventory: 'Inventory', maintenance: 'Maintenance', costing: 'Costing', people: 'People and rules', studio: 'Studio',
+  overview: 'Dashboard', inbox: 'Messages', orders: 'Orders', planning: 'Planning', floor: 'Production', inventory: 'Inventory', maintenance: 'Maintenance', costing: 'Costing', pay: 'Pay', people: 'People and rules', studio: 'Studio',
 };
 const TAB_ICON: Record<Tab, typeof Menu> = {
-  overview: LayoutDashboard, inbox: MessageSquare, orders: ClipboardList, planning: CalendarRange, floor: Factory, inventory: Boxes, maintenance: Wrench, costing: Calculator, people: Users, studio: Shirt,
+  overview: LayoutDashboard, inbox: MessageSquare, orders: ClipboardList, planning: CalendarRange, floor: Factory, inventory: Boxes, maintenance: Wrench, costing: Calculator, pay: BadgeIndianRupee, people: Users, studio: Shirt,
 };
 
 /** What each role can open. The database rules enforce the same on the server. */
 export const ROLE_TABS: Record<Role, Tab[]> = {
-  admin: ['overview', 'inbox', 'orders', 'planning', 'floor', 'inventory', 'maintenance', 'costing', 'people', 'studio'],
-  founder: ['overview', 'inbox', 'orders', 'planning', 'floor', 'inventory', 'maintenance', 'costing', 'studio'],
+  admin: ['overview', 'inbox', 'orders', 'planning', 'floor', 'inventory', 'maintenance', 'costing', 'pay', 'people', 'studio'],
+  founder: ['overview', 'inbox', 'orders', 'planning', 'floor', 'inventory', 'maintenance', 'costing', 'pay', 'studio'],
   maintenance: ['maintenance', 'inbox'],
   merch: ['overview', 'inbox', 'orders'],
   planning: ['planning', 'inbox', 'orders', 'floor'],
@@ -195,6 +196,7 @@ export function Workspace({ studio }: { studio: React.ReactNode }) {
               {tab === 'inventory' && <Inventory />}
               {tab === 'maintenance' && <Maintenance />}
               {tab === 'costing' && <Costing />}
+              {tab === 'pay' && <Pay />}
               {tab === 'people' && <People />}
             </Suspense>
           )}

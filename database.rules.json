@@ -162,6 +162,9 @@
       },
       "costing": {
         ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'founder')"
+      },
+      "pay": {
+        ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'founder')"
       }
     },
     "reads": {
@@ -174,6 +177,14 @@
       ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
       "$job": {
         ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true"
+      }
+    },
+    "pay": {
+      "weeks": {
+        ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'founder')",
+        "$week": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'founder') && !data.exists()"
+        }
       }
     }
   }

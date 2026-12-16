@@ -7,7 +7,7 @@ import { buttonsNeeded } from '../logic/stock';
 import { totalPrice } from '../logic/pricing';
 import type { Customer, GarmentTypeId, Order, Selection } from '../types';
 import { codeFor, newOrderPatch, statusFor } from './flow';
-import { DEFAULT_CALENDAR, DEFAULT_RATES, DEFAULT_ROUTING, DEPTS, jobIdFor, type Assignment, type Fitting, type Roll, type Supplier, type PurchaseOrder, type Grn, type FloorRequest, type Machine, type Thread, type ThreadMsg, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type StaffUser, type StockItem, type StockMove, type Worker } from './model';
+import { DEFAULT_CALENDAR, DEFAULT_PAY, DEFAULT_RATES, DEFAULT_ROUTING, DEPTS, jobIdFor, type Assignment, type Fitting, type Roll, type Supplier, type PurchaseOrder, type Grn, type FloorRequest, type Machine, type Thread, type ThreadMsg, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type StaffUser, type StockItem, type StockMove, type Worker } from './model';
 
 export const DEFAULT_LINES: Line[] = [
   { id: 'pattern-1', name: 'Pattern table', dept: 'pattern', people: 1, minutesPerDay: 510, efficiency: 90 },
@@ -139,6 +139,7 @@ export function firstRunData(by: string): Record<string, unknown> {
     'counters/machine': DEFAULT_MACHINES.length,
     'settings/routing': DEFAULT_ROUTING,
     'settings/costing': DEFAULT_RATES,
+    'settings/pay': DEFAULT_PAY,
     'settings/calendar': { ...DEFAULT_CALENDAR, holidays: { '2026-12-25': 'Christmas', '2027-01-01': 'New Year', '2027-01-26': 'Republic Day' } },
   };
   stock.forEach((s) => { patch[`stock/items/${s.code}`] = s; });

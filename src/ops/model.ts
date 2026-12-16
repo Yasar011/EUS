@@ -402,3 +402,25 @@ export interface CostRates {
   overrunPct: number;
 }
 export const DEFAULT_RATES: CostRates = { labour: { pattern: 6, cutting: 4, sewing: 3.5, finishing: 3, qc: 4 }, overheadPct: 35, targetMarginPct: 55, overrunPct: 10 };
+
+/** /settings/pay: piece-rate pay for floor workers. */
+export interface PayRules {
+  /** ₹ paid per piece, by garment and department. A missing rate is standard minutes x the costing rate per minute. */
+  rates: Partial<Record<GarmentTypeId, Partial<Record<Dept, number>>>>;
+  /** Least a worker gets for each day they worked (minimum wage), ₹. */
+  minDaily: number;
+  /** Share of the piece rate paid for doing a step again after a fitting asks for changes, %. */
+  alterationPct: number;
+  /** Pay a repair after QC sends a piece back (normally not: the first piece was already paid). */
+  payRepairs: boolean;
+}
+export const DEFAULT_PAY: PayRules = { rates: {}, minDaily: 650, alterationPct: 50, payRepairs: false };
+
+/** /pay/weeks/{monday}: a week's pay, approved and locked. Never edited. */
+export interface PayWeek {
+  week: string; // yyyy-mm-dd, the Monday
+  approvedBy: string;
+  approvedAt: string;
+  total: number;
+  lines: Record<string, { name: string; dept: string; pieces: number; earned: number; days: number; topUp: number; pay: number }>;
+}

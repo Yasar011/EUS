@@ -240,3 +240,14 @@ export async function returnStock(item: SItem, qty: number, by: string, reason: 
 }
 
 export async function saveRates(r: import('./model').CostRates) { await db().set('settings/costing', JSON.parse(JSON.stringify(r))); }
+
+export async function savePayRules(r: import('./model').PayRules) { await db().set('settings/pay', JSON.parse(JSON.stringify(r))); }
+
+/** Approve a week's pay. It is saved once and never changed (the rules refuse a second write). */
+export async function approvePayWeek(week: string, slips: import('./pay').PaySlip[], by: string): Promise<string | null> {
+  if (await db().get(`pay/weeks/${week}`)) return 'This week is already approved.';
+  const lines = Object.fromEntries(slips.map((s) => [s.worker.id, { name: s.worker.name, dept: s.worker.dept, pieces: s.paid, earned: s.earned, days: s.days, topUp: s.topUp, pay: s.pay }]));
+  const rec: import('./model').PayWeek = { week, approvedBy: by, approvedAt: new Date().toISOString(), total: slips.reduce((t, s) => t + s.pay, 0), lines };
+  await db().set(`pay/weeks/${week}`, JSON.parse(JSON.stringify(rec)));
+  return null;
+}
