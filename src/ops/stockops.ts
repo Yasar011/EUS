@@ -119,7 +119,7 @@ export function returnPatch(item: StockItem, qty: number, by: string, at: string
   if (!(qty > 0)) return { error: 'Enter how much came back.' };
   return {
     patch: { [`stock/items/${item.code}/qty`]: r2(item.qty + qty) },
-    move: { code: item.code, type: 'return', qty: r2(qty), by, at, reason, ...(jobId ? { jobId } : {}) },
+    move: { code: item.code, type: 'return', qty: r2(qty), unitCost: item.costPrice, by, at, reason, ...(jobId ? { jobId } : {}) },
   };
 }
 

@@ -157,7 +157,7 @@ export function issuePatch(
     patch[`picks/${opts.jobId}/${opts.pick.code}/takenAt`] = at;
   }
   const move: StockMove = {
-    code: item.code, type: 'issue', qty: -r2(qty), by: opts.by, at,
+    code: item.code, type: 'issue', qty: -r2(qty), unitCost: item.costPrice, by: opts.by, at,
     ...(opts.orderId ? { orderId: opts.orderId } : {}), ...(opts.jobId ? { jobId: opts.jobId } : {}), ...(opts.takenBy ? { takenBy: opts.takenBy } : {}),
   };
   return { patch, move };

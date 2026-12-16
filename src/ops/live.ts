@@ -8,7 +8,7 @@ import { useOrders } from '../store/orders';
 import type { Customer, FabricStock, Order, TrimStock } from '../types';
 import { db, type Unsub } from './db';
 import { newOrderPatch } from './flow';
-import type { Grn, PurchaseOrder, Roll, StockCount, Supplier, Fitting, WorkCalendar, FloorRequest, Machine, Routing, Thread, ThreadMsg, Assignment, CustomerUpdate, Job, JobEvent, Line, PickLine, SamTable, StaffUser, StockItem, StockMove, Worker } from './model';
+import type { CostRates, Grn, PurchaseOrder, Roll, StockCount, Supplier, Fitting, WorkCalendar, FloorRequest, Machine, Routing, Thread, ThreadMsg, Assignment, CustomerUpdate, Job, JobEvent, Line, PickLine, SamTable, StaffUser, StockItem, StockMove, Worker } from './model';
 
 type OrderRow = Order & { updates?: Record<string, CustomerUpdate> };
 
@@ -32,6 +32,7 @@ export interface FactoryState {
   threadMsgs: Record<string, Record<string, ThreadMsg>>;
   routing: Routing | null;
   calendar: WorkCalendar | null;
+  rates: CostRates | null;
   fittings: Record<string, Record<string, Fitting>>;
   suppliers: Record<string, Supplier>;
   pos: Record<string, PurchaseOrder>;
@@ -44,7 +45,7 @@ export interface FactoryState {
 
 const empty: FactoryState = {
   loaded: false, jobs: {}, events: {}, orders: {}, customers: {}, items: {}, moves: {}, picks: {}, workers: {}, users: {}, lines: {}, sam: null, assign: {},
-  machines: {}, requests: {}, threads: {}, threadMsgs: {}, routing: null, calendar: null, fittings: {}, suppliers: {}, pos: {}, grns: {}, rolls: {}, counts: {}, reads: {},
+  machines: {}, requests: {}, threads: {}, threadMsgs: {}, routing: null, calendar: null, rates: null, fittings: {}, suppliers: {}, pos: {}, grns: {}, rolls: {}, counts: {}, reads: {},
 };
 
 export const useFactory = create<FactoryState>(() => ({ ...empty }));
@@ -53,7 +54,7 @@ const PATHS: [keyof FactoryState, string][] = [
   ['jobs', 'jobs'], ['events', 'jobEvents'], ['orders', 'orders'], ['customers', 'customers'], ['items', 'stock/items'],
   ['moves', 'stock/moves'], ['picks', 'picks'], ['workers', 'workers'], ['users', 'users'], ['lines', 'planning/lines'],
   ['sam', 'planning/sam'], ['assign', 'planning/assign'], ['fittings', 'fittings'], ['suppliers', 'stock/suppliers'], ['pos', 'stock/pos'], ['grns', 'stock/grns'], ['rolls', 'stock/rolls'], ['counts', 'stock/counts'], ['machines', 'machines'], ['requests', 'requests'],
-  ['threads', 'threads'], ['threadMsgs', 'threadMsgs'], ['routing', 'settings/routing'], ['calendar', 'settings/calendar'],
+  ['threads', 'threads'], ['threadMsgs', 'threadMsgs'], ['routing', 'settings/routing'], ['calendar', 'settings/calendar'], ['rates', 'settings/costing'],
 ];
 
 let offs: Unsub[] = [];
@@ -75,7 +76,7 @@ export function startFactorySync(uid?: string) {
   offs = paths.map(([key, path]) => {
     let first = true;
     return db().watch(path, (v) => {
-      useFactory.setState({ [key]: v ?? (key === 'sam' || key === 'routing' || key === 'calendar' ? null : {}) } as Partial<FactoryState>);
+      useFactory.setState({ [key]: v ?? (key === 'sam' || key === 'routing' || key === 'calendar' || key === 'rates' ? null : {}) } as Partial<FactoryState>);
       if (first) { first = false; if (--pending === 0) useFactory.setState({ loaded: true }); }
       if (key === 'items') mirrorStock(v as Record<string, StockItem> | null);
       if (key === 'orders' || key === 'customers') mirrorOrders();

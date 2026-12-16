@@ -238,3 +238,5 @@ export async function returnStock(item: SItem, qty: number, by: string, reason: 
   await withMove(r.patch, r.move);
   return null;
 }
+
+export async function saveRates(r: import('./model').CostRates) { await db().set('settings/costing', JSON.parse(JSON.stringify(r))); }

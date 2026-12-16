@@ -75,17 +75,17 @@ Source: [AIMS360 for apparel manufacturers](https://www.aims360.com/business-mod
 - Scanning at every step, with time per worker (BlueCherry and MES vendors).
 - Fabric as rolls with codes, drawn down against each order's pick list (AIMS360's cut tickets).
 - Quality: QC pass or fail, DHU and right first time (WFX, KPI guides).
+- Purchase orders, suppliers, goods received notes, fabric rolls with 4-point inspection, stock counts (WFX, BlueCherry, AIMS360).
+- Costing per order: a standard cost sheet from the BOM and standard minutes, against actual material issued and minutes scanned, with margin and an over-budget flag (WFX's cost sheet and budget).
 
 ## Not built yet (ideas from the research)
 
 - **Piece-rate pay** from the scans (BlueCherry): pieces x rate per garment and department, per worker per week.
 - **Job work / contractors** (WFX, AIMS360): send a step such as embroidery or hand-finishing outside, and track it coming back.
-- **Costing per order** against actual material and minutes used, with a budget per order (WFX).
 
 - **Splitting an order** across two lines (FastReact's `::2`). Eos makes one garment per job, so splitting matters less, but it would help for bulk or repeat orders.
 - **Several factories** and a master "control tower" board.
 - **What-if planning:** try a plan without saving it.
 - **Failure reason codes** on late events, for analysis.
-- **Purchase orders and suppliers** (MRP suggestions from the plan), and costing per order against actual material used.
 - **Style-colour-size matrix** for ready-to-wear runs.
 - **Hourly targets** and a big live line display on the floor.

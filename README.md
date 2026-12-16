@@ -77,7 +77,7 @@ After the studio takes an order, the rest of Eudaemon works on it in the same ap
 | Who (role) | Sees | Does |
 |---|---|---|
 | Admin | Everything | Adds sign-in accounts and floor workers, prints badges, sets lines and standard minutes |
-| Founder | Dashboard, orders, planning, production, inventory, studio | Watches the business; can talk to customers |
+| Founder | Dashboard, orders, planning, production, inventory, costing, studio | Watches the business and the margin on every order; can talk to customers |
 | Sales | My dashboard, studio, messages | Takes orders; sees their sales, where their customers' garments are, and fabrics running out |
 | Merchandising | Orders, dashboard | Tracks every order and its critical path, sends WhatsApp/SMS updates (logged), moves promised dates, marks handed over |
 | Planning | Planning board, orders, production | Loads orders onto sewing lines (drag, or **Plan waiting**), edits capacity and standard minutes |
@@ -90,6 +90,13 @@ After the studio takes an order, the rest of Eudaemon works on it in the same ap
 - **Record** the fitting: approved, or the changes area by area, for example *Waist: take in 1.5 cm*, *Sleeve length: shorten 1 cm*, with notes and photos. Choose the department that does it (usually sewing).
 - The garment goes back there with an **alteration ticket** (A5, with the job QR). The tailor sees the list of changes on their screen, and it goes through finishing and QC again. QC passing clears it.
 - The **Fittings board** shows today's fittings, what's coming up (tomorrow, week or month) with the style photo, anything not recorded, and the share of fittings that needed alterations. Sales has today's fittings on their dashboard.
+
+**Costing per order.** The admin and the founder have a **Costing** screen, and a cost box on every order:
+- **Standard cost** (the budget) is worked out when the order is made: the pick list from the tech pack's BOM at each item's cost price, plus each department's standard minutes x its rate per minute, plus overhead as a % of labour.
+- **Actual cost** builds up as the garment moves: the material really handed over (and returned) at the cost on the day, and the minutes really scanned by each worker at the same rates.
+- The screen shows margin on finished orders against the target, revenue, actual cost, budgeted margin, a margin-by-garment chart, where the money goes (material, labour, overhead), and every order with its difference from budget. An order more than 10% over its budget is flagged red.
+- Each order opens a **cost sheet** line by line (standard, actual, difference), which can be printed.
+- **Rates** (₹ a minute for each department, overhead %, target margin %, and the over-budget warning %) are set under Costing. Only the admin and the founder can change them. The starting rates in `src/ops/model.ts` (`DEFAULT_RATES`) are examples: put in your own from your books.
 
 **FastReact view.** **Open FastReact view** on Planning shows the planning board alone, full screen, with the pre-production plan one tab away. Esc closes it. It has FastReact's **menu bar** (File, Edit, View, Plan, Help) and **icon toolbar**:
 - close and print;

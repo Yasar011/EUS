@@ -13,6 +13,7 @@ import { useFactory } from '../live';
 import { criticalPath, type Milestone } from '../schedule';
 import { StageChip, Btn, PageHead, PrintPortal, Qr, Section, Sheet, StateTag, Stat, cx, day, inputAuto, inr, time, textareaCls } from './kit';
 import { FittingsBoard, FittingsSection } from './Fittings';
+import { OrderCost } from './Costing';
 import { useDashMotion } from './motion';
 import { can, useNav } from './Workspace';
 
@@ -178,6 +179,7 @@ function OrderSheet({ orderId, onClose }: { orderId: string | null; onClose: () 
       </Section>
 
       <FittingsSection job={job} />
+      {(user.role === 'admin' || user.role === 'founder') && <OrderCost job={job} />}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Section title="Tell the customer">

@@ -117,6 +117,8 @@ export interface StockMove {
   orderId?: string;
   jobId?: string;
   takenBy?: string; // worker who took it from stores
+  /** Cost per unit at the time of the movement (for order costing). */
+  unitCost?: number;
   /** GRN, PO or count this movement belongs to. */
   ref?: string;
   reason?: string;
@@ -387,3 +389,16 @@ export interface Roll { id: string; code: string; rollNo: string; length: number
 
 /** /stock/counts/{id}: a stock count and its corrections. */
 export interface StockCount { id: string; at: string; by: string; scope: string; lines: { code: string; name: string; system: number; counted: number; variance: number }[]; note?: string }
+
+/** /settings/costing: rates used to cost each order. */
+export interface CostRates {
+  /** Labour cost per standard minute, by department (₹). */
+  labour: Record<Dept, number>;
+  /** Factory overhead (rent, power, supervision) as % of labour. */
+  overheadPct: number;
+  /** Margin the founder aims for, % of the selling price. */
+  targetMarginPct: number;
+  /** Warn when actual cost runs this % over the standard. */
+  overrunPct: number;
+}
+export const DEFAULT_RATES: CostRates = { labour: { pattern: 6, cutting: 4, sewing: 3.5, finishing: 3, qc: 4 }, overheadPct: 35, targetMarginPct: 55, overrunPct: 10 };
