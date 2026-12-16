@@ -98,7 +98,10 @@ export interface StockItem {
   costPrice: number; // per unit, ₹ (weighted average of what was received)
   sellPrice: number; // per unit, ₹
   supplier?: string;
-  location?: string; // rack / box
+  /** Where it is kept: a location code (L-F1) from /stock/locations, or older free text. */
+  location?: string;
+  /** Shelf or position inside the location, if useful ("top shelf", "bin 3"). */
+  spot?: string;
   colourId?: string; // links a fabric to the studio catalogue colour
   trimId?: string; // links a trim to studio buttons
   /** Bill-of-materials line this item fills (e.g. 'Interlining', 'Thread'). */
@@ -107,7 +110,7 @@ export interface StockItem {
   createdBy: string;
 }
 
-export type MoveType = 'receive' | 'issue' | 'adjust' | 'reserve' | 'unreserve' | 'return' | 'reject';
+export type MoveType = 'receive' | 'issue' | 'adjust' | 'reserve' | 'unreserve' | 'return' | 'reject' | 'move';
 
 /** /stock/moves/{pushId}: every change in stock, with who did it. */
 export interface StockMove {
@@ -184,18 +187,20 @@ export const qrText = {
   stock: (code: string) => `EOS:STK:${code}`,
   worker: (id: string) => `EOS:WKR:${id}`,
   machine: (id: string) => `EOS:MCH:${id}`,
+  location: (code: string) => `EOS:LOC:${code}`,
 };
 
-export function parseQr(raw: string): { kind: 'job' | 'stock' | 'worker' | 'machine'; id: string } | null {
+export function parseQr(raw: string): { kind: 'job' | 'stock' | 'worker' | 'machine' | 'location'; id: string } | null {
   const t = raw.trim();
-  const m = /^EOS:(JOB|STK|WKR|MCH):(.+)$/i.exec(t);
-  if (m) return { kind: ({ JOB: 'job', STK: 'stock', WKR: 'worker', MCH: 'machine' } as const)[m[1].toUpperCase() as 'JOB'], id: m[2].trim().toUpperCase() };
+  const m = /^EOS:(JOB|STK|WKR|MCH|LOC):(.+)$/i.exec(t);
+  if (m) return { kind: ({ JOB: 'job', STK: 'stock', WKR: 'worker', MCH: 'machine', LOC: 'location' } as const)[m[1].toUpperCase() as 'JOB'], id: m[2].trim().toUpperCase() };
   // Typed by hand: recognise the code shapes.
   const u = t.toUpperCase();
   if (/^EUD-\d{4}-\d{4}-\d+$/.test(u)) return { kind: 'job', id: u };
   if (/^(FAB|TRM)-\d+$/.test(u)) return { kind: 'stock', id: u };
   if (/^W-\d+$/.test(u)) return { kind: 'worker', id: u };
   if (/^M-\d+$/.test(u)) return { kind: 'machine', id: u };
+  if (/^L-[A-Z0-9-]+$/.test(u)) return { kind: 'location', id: u };
   return null;
 }
 
@@ -479,3 +484,16 @@ export interface LateReason {
 /** /chats/{token}: a customer's chat about one order. The token is the secret in their link. */
 export interface ChatMsg { from: 'customer' | 'bot' | 'staff'; text: string; at: string; intent?: string; confidence?: number; needsPerson?: boolean; by?: string }
 export interface ChatDoc { jobId: string; orderId: string; createdAt: string; createdBy: string; snap: import('./ml/chat').ChatSnap; msgs?: Record<string, ChatMsg>; handledAt?: string }
+
+/** /stock/locations/{code}: a place in the store (rack, shelf, box...). Its QR label is EOS:LOC:{code}. */
+export interface StoreLocation {
+  code: string; // L-F1
+  name: string; // Rack F1
+  zone: string; // Fabric store
+  kind: 'rack' | 'shelf' | 'box' | 'cabinet' | 'bin' | 'table';
+  note?: string;
+  active: boolean;
+  createdAt: string;
+  createdBy: string;
+}
+export const LOCATION_KIND: Record<StoreLocation['kind'], string> = { rack: 'Rack', shelf: 'Shelf', box: 'Box', cabinet: 'Cabinet', bin: 'Bin', table: 'Table' };

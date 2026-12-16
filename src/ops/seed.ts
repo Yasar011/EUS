@@ -7,6 +7,7 @@ import { buttonsNeeded } from '../logic/stock';
 import { totalPrice } from '../logic/pricing';
 import type { Customer, GarmentTypeId, Order, Selection } from '../types';
 import { codeFor, newOrderPatch, statusFor } from './flow';
+import { locationsFromItems } from './stockops';
 import { DEFAULT_CALENDAR, DEFAULT_LATE_CODES, DEFAULT_PAY, DEFAULT_RATES, DEFAULT_ROUTING, DEPTS, jobIdFor, type Assignment, type Fitting, type Roll, type Supplier, type PurchaseOrder, type Grn, type FloorRequest, type Machine, type Thread, type ThreadMsg, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type StaffUser, type StockItem, type StockMove, type Worker } from './model';
 
 export const DEFAULT_LINES: Line[] = [
@@ -146,6 +147,10 @@ export function firstRunData(by: string): Record<string, unknown> {
     'settings/lateCodes': DEFAULT_LATE_CODES,
     'settings/calendar': { ...DEFAULT_CALENDAR, holidays: { '2026-12-25': 'Christmas', '2027-01-01': 'New Year', '2027-01-26': 'Republic Day' } },
   };
+  // Every place named on the starting stock becomes a store location with its own QR label.
+  const locs = locationsFromItems(stock, {}, by, at);
+  locs.locations.forEach((l) => { patch[`stock/locations/${l.code}`] = l; });
+  stock.forEach((s) => { if (locs.itemCodes[s.code]) s.location = locs.itemCodes[s.code]; });
   stock.forEach((s) => { patch[`stock/items/${s.code}`] = s; });
   DEFAULT_SUPPLIERS.forEach((sup) => { patch[`stock/suppliers/${sup.id}`] = sup; });
   patch['counters/supplier'] = DEFAULT_SUPPLIERS.length;

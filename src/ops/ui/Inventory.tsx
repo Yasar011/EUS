@@ -5,27 +5,27 @@
 // returns from the floor, stock counts, suppliers, and the full stock ledger.
 // Every item and roll has a QR label; every movement says who and why.
 import {
-  AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Boxes, ClipboardCheck, Download, FileText, IndianRupee, PackageOpen,
+  AlertTriangle, ArrowDownToLine, ArrowRightLeft, ArrowUpFromLine, Boxes, ClipboardCheck, Download, FileText, IndianRupee, MapPin, PackageOpen,
   Plus, Printer, QrCode, Search, Send, ShoppingCart, Trash2, TrendingUp, Truck, Undo2, Users,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../auth';
 import { catalogue } from '../../data/catalogue';
-import { addItem, addSupplier, adjust, createPo, issue, postCount, postGrn, receive, returnStock, setPoStatus } from '../actions';
+import { addItem, addSupplier, adjust, createPo, issue, moveItem, postCount, postGrn, receive, returnStock, saveLocation, setPoStatus, setUpLocations } from '../actions';
 import {
-  parseQr, qrText, garmentLabel,
+  parseQr, qrText, garmentLabel, LOCATION_KIND, type StoreLocation,
   type GrnLine, type PickLine, type PoLine, type PurchaseOrder, type RollIn, type StockItem, type Supplier, type Unit,
 } from '../model';
 import { useFactory } from '../live';
-import { abc, ageing, freeQty, onOrder, poOpenLines, poTotal, reorderSuggestions } from '../stockops';
+import { abc, ageing, freeQty, locationCode, onOrder, placeName, poOpenLines, poTotal, reorderSuggestions } from '../stockops';
 import { BarChart, Btn, Donut, Field, PageHead, PrintPortal, Qr, Scanner, Section, Sheet, Stat, cx, day, inputAuto, inputCls, inr, time } from './kit';
 import { useDashMotion } from './motion';
 import { can } from './Workspace';
 
 type Pending = { jobId: string; orderId: string; line: PickLine; item?: StockItem };
-type Tab = 'dashboard' | 'stock' | 'pos' | 'grn' | 'issue' | 'count' | 'suppliers' | 'ledger';
+type Tab = 'dashboard' | 'stock' | 'locations' | 'pos' | 'grn' | 'issue' | 'count' | 'suppliers' | 'ledger';
 const TABS: [Tab, string, typeof Boxes][] = [
-  ['dashboard', 'Dashboard', TrendingUp], ['stock', 'Stock', Boxes], ['pos', 'Purchase orders', ShoppingCart], ['grn', 'Incoming goods', Truck],
+  ['dashboard', 'Dashboard', TrendingUp], ['stock', 'Stock', Boxes], ['locations', 'Locations', MapPin], ['pos', 'Purchase orders', ShoppingCart], ['grn', 'Incoming goods', Truck],
   ['issue', 'Issue & returns', ArrowUpFromLine], ['count', 'Stock count', ClipboardCheck], ['suppliers', 'Suppliers', Users], ['ledger', 'Ledger', FileText],
 ];
 const fmtQty = (n: number) => String(Math.round(n * 100) / 100);
@@ -33,7 +33,7 @@ const PO_STYLE: Record<PurchaseOrder['status'], string> = {
   draft: 'bg-[#f1f0ee] text-ink/70', sent: 'bg-[#e3efff] text-[#1d5fb0]', part: 'bg-[#fff1c2] text-[#7a5a00]', received: 'bg-[#e4f6e7] text-[#0a6b1a]', cancelled: 'bg-[#fdeeee] text-[#9b2c1f]',
 };
 const PO_NAME: Record<PurchaseOrder['status'], string> = { draft: 'Draft', sent: 'Sent', part: 'Part received', received: 'Received', cancelled: 'Cancelled' };
-const MOVE_NAME: Record<string, string> = { receive: 'Received', issue: 'Issued', adjust: 'Adjusted', reserve: 'Set aside', unreserve: 'Released', return: 'Returned', reject: 'Rejected' };
+const MOVE_NAME: Record<string, string> = { receive: 'Received', issue: 'Issued', adjust: 'Adjusted', reserve: 'Set aside', unreserve: 'Released', return: 'Returned', reject: 'Rejected', move: 'Moved' };
 const STATUS = (i: StockItem) => { const f = freeQty(i); return f <= 0 ? { t: 'Out', c: 'bg-[#fdeeee] text-[#9b2c1f]' } : f <= i.reorderAt ? { t: 'Low', c: 'bg-[#fff1c2] text-[#7a5a00]' } : { t: 'In stock', c: 'bg-[#e4f6e7] text-[#0a6b1a]' }; };
 
 export default function Inventory() {
@@ -47,7 +47,10 @@ export default function Inventory() {
   const [newPo, setNewPo] = useState<{ supplier?: Supplier; lines?: PoLine[] } | null>(null);
   const [receiving, setReceiving] = useState<{ po?: PurchaseOrder } | null>(null);
   const [msg, setMsg] = useState('');
-  const { items, picks, jobs } = useFactory();
+  const [loc, setLoc] = useState<string | null>(null);
+  const [addingLoc, setAddingLoc] = useState(false);
+  const [printLocs, setPrintLocs] = useState<StoreLocation[] | null>(null);
+  const { items, picks, jobs, locations } = useFactory();
   const root = useRef<HTMLDivElement>(null);
   useDashMotion(root, tab);
 
@@ -58,7 +61,11 @@ export default function Inventory() {
 
   function onCode(text: string) {
     const c = parseQr(text);
-    if (!c || c.kind !== 'stock') { setMsg('Scan a stock label (FAB- or TRM-).'); return; }
+    if (c?.kind === 'location') {
+      if (!locations[c.id]) { setMsg(`No location ${c.id}.`); return; }
+      setMsg(''); setLoc(c.id); return;
+    }
+    if (!c || c.kind !== 'stock') { setMsg('Scan a stock label (FAB- or TRM-) or a location label (L-).'); return; }
     if (!items[c.id]) { setMsg(`No item ${c.id}.`); return; }
     setMsg('');
     const waiting = pending.find((p) => p.line.code === c.id);
@@ -86,6 +93,7 @@ export default function Inventory() {
 
       {tab === 'dashboard' && <DashboardTab edit={edit} pending={pending} onHand={setHanding} onCode={onCode} msg={msg} onOpen={setOpen} onPo={(supplier, lines) => setNewPo({ supplier, lines })} />}
       {tab === 'stock' && <StockTab onOpen={setOpen} onPrint={setPrinting} />}
+      {tab === 'locations' && <LocationsTab edit={edit} onLoc={setLoc} onAdd={() => setAddingLoc(true)} onPrint={setPrintLocs} onCode={onCode} msg={msg} />}
       {tab === 'pos' && <PoTab edit={edit} onNew={() => setNewPo({})} onReceive={(po) => setReceiving({ po })} />}
       {tab === 'grn' && <GrnTab edit={edit} onReceive={() => setReceiving({})} />}
       {tab === 'issue' && <IssueTab edit={edit} pending={pending} onHand={setHanding} onCode={onCode} msg={msg} />}
@@ -93,7 +101,10 @@ export default function Inventory() {
       {tab === 'suppliers' && <SupplierTab edit={edit} />}
       {tab === 'ledger' && <LedgerTab />}
 
-      <ItemSheet code={open} onClose={() => setOpen(null)} edit={edit} onPrint={(i) => setPrinting([i])} />
+      <ItemSheet code={open} onClose={() => setOpen(null)} edit={edit} onPrint={(i) => setPrinting([i])} onLoc={(c) => { setOpen(null); setLoc(c); }} />
+      {loc && locations[loc] && <LocationSheet code={loc} edit={edit} onClose={() => setLoc(null)} onItem={(c) => { setLoc(null); setOpen(c); }} onPrint={(l) => setPrintLocs([l])} />}
+      {addingLoc && <AddLocationSheet onClose={() => setAddingLoc(false)} onAdded={(c) => { setAddingLoc(false); setLoc(c); }} />}
+      {printLocs && <PrintPortal onDone={() => setPrintLocs(null)}><LocationLabels locs={printLocs} /></PrintPortal>}
       <AddSheet open={adding} onClose={() => setAdding(false)} onAdded={(i) => { setAdding(false); setOpen(i.code); }} />
       <HandSheet p={handing} onClose={() => setHanding(null)} />
       {newPo && <PoSheet init={newPo} onClose={() => setNewPo(null)} />}
@@ -106,7 +117,7 @@ export default function Inventory() {
 // ── Dashboard ─────────────────────────────────────────────────────
 
 function PicksBlock({ pending, onHand, edit }: { pending: Pending[]; onHand: (p: Pending) => void; edit: boolean }) {
-  const { jobs } = useFactory();
+  const { jobs, locations } = useFactory();
   const ids = Array.from(new Set(pending.map((p) => p.jobId)));
   if (!pending.length) return null;
   return (
@@ -123,7 +134,7 @@ function PicksBlock({ pending, onHand, edit }: { pending: Pending[]; onHand: (p:
                     <button type="button" disabled={!edit} onClick={() => onHand(p)} data-testid={`pick-${jobId}-${p.line.code}`}
                       className={cx('grid w-full grid-cols-[110px_1fr_auto] items-center gap-3 border-b border-rule px-3 py-2.5 text-left text-[14px] last:border-0', !p.line.missing && 'ops-blink')}>
                       <span className="tabular-nums text-ink/75">{p.line.missing ? 'Not stocked' : p.line.code}</span>
-                      <span className="text-ink">{p.line.name}{p.item?.location ? <span className="text-ink/55"> · {p.item.location}</span> : null}</span>
+                      <span className="text-ink">{p.line.name}{p.item?.location ? <span className="text-ink/55"> · <MapPin className="inline h-3 w-3" aria-hidden /> {placeName(p.item, locations)}</span> : null}</span>
                       <span className="tabular-nums">{fmtQty(p.line.qty - p.line.taken)} {p.line.unit}</span>
                     </button>
                   </li>
@@ -231,7 +242,7 @@ function DashboardTab({ edit, pending, onHand, onCode, msg, onOpen, onPo }: {
 // ── Stock ─────────────────────────────────────────────────────────
 
 function StockTab({ onOpen, onPrint }: { onOpen: (c: string) => void; onPrint: (i: StockItem[]) => void }) {
-  const { items, pos, rolls } = useFactory();
+  const { items, pos, rolls, locations } = useFactory();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('all');
   const [kind, setKind] = useState<'all' | 'fabric' | 'trim' | 'low'>('all');
@@ -244,7 +255,7 @@ function StockTab({ onOpen, onPrint }: { onOpen: (c: string) => void; onPrint: (
     if (kind === 'low' && freeQty(i) > i.reorderAt) return false;
     if (cat !== 'all' && i.category !== cat) return false;
     const s = q.trim().toLowerCase();
-    return !s || `${i.code} ${i.name} ${i.category} ${i.location ?? ''} ${i.supplier ?? ''}`.toLowerCase().includes(s);
+    return !s || `${i.code} ${i.name} ${i.category} ${i.location ?? ''} ${placeName(i, locations)} ${i.supplier ?? ''}`.toLowerCase().includes(s);
   });
   return (
     <Section>
@@ -288,7 +299,7 @@ function StockTab({ onOpen, onPrint }: { onOpen: (c: string) => void; onPrint: (
                   <td className="text-right tabular-nums">{inr(i.costPrice)}</td>
                   <td className="text-right tabular-nums">{inr(Math.max(0, i.qty) * i.costPrice)}</td>
                   <td className="pl-3"><span className={cx('grid h-6 w-6 place-items-center rounded text-[11px] font-semibold', classes[i.code] === 'A' ? 'bg-[#6a4ce2] text-white' : classes[i.code] === 'B' ? 'bg-[#d9d1fb] text-[#3d2a9a]' : 'bg-[#f1f0ee] text-ink/60')}>{classes[i.code]}</span></td>
-                  <td className="pl-3 text-ink/65">{i.location ?? ''}</td>
+                  <td className="pl-3 text-ink/65">{placeName(i, locations)}</td>
                 </tr>
               );
             })}
@@ -618,12 +629,12 @@ function IssueTab({ edit, pending, onHand, onCode, msg }: { edit: boolean; pendi
 
 function CountTab({ edit }: { edit: boolean }) {
   const user = useAuth((s) => s.user)!;
-  const { items, counts } = useFactory();
+  const { items, counts, locations } = useFactory();
   const cats = Array.from(new Set(Object.values(items).map((i) => i.category))).sort();
   const [scope, setScope] = useState(cats[0] ?? '');
   const [counted, setCounted] = useState<Record<string, string>>({});
   const [result, setResult] = useState<string>('');
-  const list = Object.values(items).filter((i) => i.category === scope).sort((a, b) => (a.location ?? '').localeCompare(b.location ?? '') || a.code.localeCompare(b.code));
+  const list = Object.values(items).filter((i) => i.category === scope).sort((a, b) => placeName(a, locations).localeCompare(placeName(b, locations)) || a.code.localeCompare(b.code));
   const entered = Object.entries(counted).filter(([code, v]) => v !== '' && list.some((i) => i.code === code));
   const past = Object.values(counts).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
   return (
@@ -637,7 +648,7 @@ function CountTab({ edit }: { edit: boolean }) {
             const diff = v === undefined || v === '' ? null : Math.round((Number(v) - i.qty) * 100) / 100;
             return (
               <tr key={i.code} className="border-b border-[#f1efea]">
-                <td className="py-1.5 text-ink/60">{i.location ?? '—'}</td><td>{i.code} · {i.name}</td>
+                <td className="py-1.5 text-ink/60">{placeName(i, locations) || '—'}</td><td>{i.code} · {i.name}</td>
                 <td className="text-right tabular-nums">{fmtQty(i.qty)} {i.unit}</td>
                 <td className="text-right"><input type="number" value={v ?? ''} disabled={!edit} onChange={(e) => setCounted((c) => ({ ...c, [i.code]: e.target.value }))} className={cx(inputAuto, 'h-9 w-24 text-right text-[13px]')} data-testid={`count-${i.code}`} aria-label={`Counted ${i.code}`} /></td>
                 <td className={cx('text-right font-medium tabular-nums', diff === null ? '' : diff < 0 ? 'text-[#c22f30]' : diff > 0 ? 'text-[#0a6b1a]' : 'text-ink/50')}>{diff === null ? '' : diff > 0 ? `+${diff}` : diff}</td>
@@ -753,11 +764,13 @@ function LedgerTab() {
 
 // ── Item card ─────────────────────────────────────────────────────
 
-function ItemSheet({ code, onClose, edit, onPrint }: { code: string | null; onClose: () => void; edit: boolean; onPrint: (i: StockItem) => void }) {
+function ItemSheet({ code, onClose, edit, onPrint, onLoc }: { code: string | null; onClose: () => void; edit: boolean; onPrint: (i: StockItem) => void; onLoc: (code: string) => void }) {
   const user = useAuth((s) => s.user)!;
-  const { items, moves, workers, rolls, pos } = useFactory();
+  const { items, moves, workers, rolls, pos, locations } = useFactory();
+  const [to, setTo] = useState('');
+  const [spot, setSpot] = useState('');
   const i = code ? items[code] : undefined;
-  const [mode, setMode] = useState<'in' | 'out' | 'edit' | null>(null);
+  const [mode, setMode] = useState<'in' | 'out' | 'edit' | 'move' | null>(null);
   const [qty, setQty] = useState('');
   const [who, setWho] = useState('');
   const [note, setNote] = useState('');
@@ -790,7 +803,9 @@ function ItemSheet({ code, onClose, edit, onPrint }: { code: string | null; onCl
             <dt className="text-ink/60">Value at cost</dt><dd>{inr(Math.max(0, i.qty) * i.costPrice)}</dd>
             <dt className="text-ink/60">Category</dt><dd>{i.category}</dd>
             {i.supplier && <><dt className="text-ink/60">Supplier</dt><dd>{i.supplier}</dd></>}
-            {i.location && <><dt className="text-ink/60">Place</dt><dd>{i.location}</dd></>}
+            <dt className="text-ink/60">Stored at</dt><dd data-testid="item-place">{i.location ? (locations[i.location]
+              ? <button type="button" className="inline-flex items-center gap-1 underline-offset-2 hover:underline" onClick={() => onLoc(i.location!)} data-testid="item-place-open"><MapPin className="h-3.5 w-3.5" />{placeName(i, locations)} <span className="text-ink/50">{i.location}</span></button>
+              : <>{i.location} <span className="text-[12px] text-ink/50">(not a set-up location yet)</span></>) : <span className="text-ink/50">No place set</span>}</dd>
           </dl>
         </div>
         <div className="text-center">
@@ -802,7 +817,8 @@ function ItemSheet({ code, onClose, edit, onPrint }: { code: string | null; onCl
         <div className="mt-6 flex flex-wrap gap-2">
           <Btn variant={mode === 'in' ? 'solid' : 'line'} onClick={() => setMode('in')} testId="item-in">Stock in</Btn>
           <Btn variant={mode === 'out' ? 'solid' : 'line'} onClick={() => setMode('out')} testId="item-out">Take out</Btn>
-          <Btn variant={mode === 'edit' ? 'solid' : 'line'} onClick={() => { setMode('edit'); setDraft({ qty: i.qty, reorderAt: i.reorderAt, maxLevel: i.maxLevel ?? i.reorderAt * 3, costPrice: i.costPrice, sellPrice: i.sellPrice, location: i.location ?? '', supplier: i.supplier ?? '' }); }} testId="item-edit">Edit</Btn>
+          <Btn variant={mode === 'move' ? 'solid' : 'line'} onClick={() => { setMode('move'); setTo(i.location && locations[i.location] ? i.location : ''); setSpot(i.spot ?? ''); }} testId="item-move"><ArrowRightLeft className="h-4 w-4" />Move</Btn>
+          <Btn variant={mode === 'edit' ? 'solid' : 'line'} onClick={() => { setMode('edit'); setDraft({ qty: i.qty, reorderAt: i.reorderAt, maxLevel: i.maxLevel ?? i.reorderAt * 3, costPrice: i.costPrice, sellPrice: i.sellPrice, supplier: i.supplier ?? '' }); }} testId="item-edit">Edit</Btn>
         </div>
       )}
       {(mode === 'in' || mode === 'out') && (
@@ -815,9 +831,21 @@ function ItemSheet({ code, onClose, edit, onPrint }: { code: string | null; onCl
           {err && <p className="text-[13px] text-[#9b2c1f] md:col-span-3" role="alert">{err}</p>}
         </div>
       )}
+      {mode === 'move' && (
+        <div className="mt-4 grid gap-3 rounded-xl border border-rule p-4 md:grid-cols-3" data-testid="move-panel">
+          <Field label="Move to"><select value={to} onChange={(e) => setTo(e.target.value)} className={inputCls} data-testid="move-to">
+            <option value="">Choose a location…</option>
+            {Array.from(new Set(Object.values(locations).filter((l) => l.active).map((l) => l.zone))).sort().map((z) => (
+              <optgroup key={z} label={z}>{Object.values(locations).filter((l) => l.active && l.zone === z).sort((a, b) => a.code.localeCompare(b.code)).map((l) => <option key={l.code} value={l.code}>{l.name} · {l.code}</option>)}</optgroup>
+            ))}
+          </select></Field>
+          <Field label="Shelf or position (optional)"><input value={spot} onChange={(e) => setSpot(e.target.value)} placeholder="e.g. top shelf" className={inputCls} data-testid="move-spot" /></Field>
+          <div className="flex items-end"><Btn variant="solid" disabled={!to || (to === i.location && spot === (i.spot ?? ''))} testId="move-confirm" onClick={async () => { await moveItem(i, to, user.name, { from: placeName(i, locations), to: locations[to].name }, spot, Object.keys(rolls[i.code] ?? {})); reset(); }}>Move here</Btn></div>
+        </div>
+      )}
       {mode === 'edit' && (
         <div className="mt-4 grid gap-3 rounded-xl border border-rule p-4 md:grid-cols-3">
-          {([['qty', `Counted stock (${i.unit})`, 'number'], ['reorderAt', 'Reorder at', 'number'], ['maxLevel', 'Maximum level', 'number'], ['costPrice', 'Average cost ₹', 'number'], ['sellPrice', 'Selling price ₹', 'number'], ['location', 'Place (rack / box)', 'text'], ['supplier', 'Supplier', 'text']] as const).map(([k, l, t]) => (
+          {([['qty', `Counted stock (${i.unit})`, 'number'], ['reorderAt', 'Reorder at', 'number'], ['maxLevel', 'Maximum level', 'number'], ['costPrice', 'Average cost ₹', 'number'], ['sellPrice', 'Selling price ₹', 'number'], ['supplier', 'Supplier', 'text']] as const).map(([k, l, t]) => (
             <Field key={k} label={l}><input type={t} value={String(draft[k] ?? '')} onChange={(e) => setDraft((d) => ({ ...d, [k]: t === 'number' ? Number(e.target.value) : e.target.value }))} className={inputCls} data-testid={`edit-${k}`} /></Field>
           ))}
           <div className="md:col-span-3"><Btn variant="solid" testId="edit-save" onClick={async () => { await adjust(i, draft, user.name); reset(); }}>Save</Btn></div>
@@ -861,6 +889,7 @@ function HandSheet({ p, onClose }: { p: Pending | null; onClose: () => void }) {
   const user = useAuth((s) => s.user)!;
   const workers = useFactory((s) => s.workers);
   const items = useFactory((s) => s.items);
+  const locations = useFactory((s) => s.locations);
   const [who, setWho] = useState('');
   const [qty, setQty] = useState('');
   const [err, setErr] = useState('');
@@ -870,7 +899,7 @@ function HandSheet({ p, onClose }: { p: Pending | null; onClose: () => void }) {
   return (
     <Sheet open onClose={() => { setWho(''); setQty(''); setErr(''); onClose(); }} title="Hand over" testId="hand-sheet">
       <p className="text-[15px] text-ink">{p.line.name}</p>
-      <p className="mt-1 text-[13px] text-ink/60">{p.jobId} needs {fmtQty(left)} {p.line.unit}{item ? `. ${fmtQty(item.qty)} ${item.unit} in stock at ${item.location ?? 'stores'}.` : '.'}</p>
+      <p className="mt-1 text-[13px] text-ink/60">{p.jobId} needs {fmtQty(left)} {p.line.unit}{item ? `. ${fmtQty(item.qty)} ${item.unit} in stock at ${placeName(item, locations) || 'stores'}.` : '.'}</p>
       {p.line.missing || !item ? (
         <p className="mt-4 text-[14px] text-[#9b2c1f]">This item is not in stock under any code. Buy it, add it with Add stock, then hand it over.</p>
       ) : (
@@ -898,6 +927,7 @@ function HandSheet({ p, onClose }: { p: Pending | null; onClose: () => void }) {
 function AddSheet({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (i: StockItem) => void }) {
   const user = useAuth((s) => s.user)!;
   const items = useFactory((s) => s.items);
+  const locations = useFactory((s) => s.locations);
   const blank = { kind: 'fabric' as StockItem['kind'], name: '', category: 'Shirting', unit: 'm' as Unit, qty: '', reorderAt: '5', costPrice: '', sellPrice: '', supplier: '', location: '', colourId: '', bomItem: '' };
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
@@ -925,7 +955,10 @@ function AddSheet({ open, onClose, onAdded }: { open: boolean; onClose: () => vo
         <Field label="Cost price per unit ₹"><input type="number" inputMode="decimal" value={f.costPrice} onChange={(e) => set('costPrice', e.target.value)} className={inputCls} data-testid="add-cost" /></Field>
         <Field label="Selling price per unit ₹" hint="Leave 0 if it is not sold on its own"><input type="number" inputMode="decimal" value={f.sellPrice} onChange={(e) => set('sellPrice', e.target.value)} className={inputCls} data-testid="add-sell" /></Field>
         <Field label="Reorder when below"><input type="number" value={f.reorderAt} onChange={(e) => set('reorderAt', e.target.value)} className={inputCls} /></Field>
-        <Field label="Place (rack / box)"><input value={f.location} onChange={(e) => set('location', e.target.value)} className={inputCls} data-testid="add-location" /></Field>
+        <Field label="Stored at" hint="Add new places under Locations"><select value={f.location} onChange={(e) => set('location', e.target.value)} className={inputCls} data-testid="add-location">
+          <option value="">Choose a location…</option>
+          {Object.values(locations).filter((l) => l.active).sort((a, b) => a.zone.localeCompare(b.zone) || a.code.localeCompare(b.code)).map((l) => <option key={l.code} value={l.code}>{l.zone} · {l.name} ({l.code})</option>)}
+        </select></Field>
         <div className="sm:col-span-2"><Field label="Supplier"><input value={f.supplier} onChange={(e) => set('supplier', e.target.value)} className={inputCls} /></Field></div>
         {f.kind === 'fabric' && (
           <div className="sm:col-span-2">
@@ -956,6 +989,7 @@ function AddSheet({ open, onClose, onAdded }: { open: boolean; onClose: () => vo
 
 /** A4 sheet of labels, 3 across. */
 function Labels({ items }: { items: StockItem[] }) {
+  const locations = useFactory((s) => s.locations);
   return (
     <div className="grid grid-cols-3 gap-[4mm] font-sans text-black">
       {items.map((i) => (
@@ -964,8 +998,196 @@ function Labels({ items }: { items: StockItem[] }) {
           <div className="min-w-0 text-[9pt] leading-tight">
             <div className="text-[13pt] font-medium tracking-[0.04em]">{i.code}</div>
             <div className="mt-1">{i.name}</div>
-            <div className="mt-1 text-[8pt] text-[#555]">{i.category}{i.location ? ` · ${i.location}` : ''}</div>
+            <div className="mt-1 text-[8pt] text-[#555]">{i.category}{i.location ? ` · ${placeName(i, locations)}` : ''}</div>
             <div className="mt-1 text-[7pt] tracking-[0.2em] text-[#555]">EUDAEMON · EOS</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Locations: where everything is kept ──────────────────────────
+
+function useLocationStats() {
+  const { items, locations, rolls } = useFactory();
+  return useMemo(() => {
+    const by: Record<string, { items: StockItem[]; value: number; low: number; rolls: number }> = {};
+    Object.keys(locations).forEach((c) => { by[c] = { items: [], value: 0, low: 0, rolls: 0 }; });
+    Object.values(items).forEach((i) => {
+      const s = i.location ? by[i.location] : undefined;
+      if (!s) return;
+      s.items.push(i); s.value += Math.max(0, i.qty) * i.costPrice; if (freeQty(i) <= i.reorderAt) s.low++;
+    });
+    Object.values(rolls).forEach((rs) => Object.values(rs).forEach((r) => { if (r.remaining > 0.05 && r.location && by[r.location]) by[r.location].rolls++; }));
+    const unplaced = Object.values(items).filter((i) => !i.location || !locations[i.location]);
+    return { by, unplaced };
+  }, [items, locations, rolls]);
+}
+
+function LocationsTab({ edit, onLoc, onAdd, onPrint, onCode, msg }: { edit: boolean; onLoc: (c: string) => void; onAdd: () => void; onPrint: (l: StoreLocation[]) => void; onCode: (t: string) => void; msg: string }) {
+  const user = useAuth((s) => s.user)!;
+  const { locations, items } = useFactory();
+  const { by, unplaced } = useLocationStats();
+  const [q, setQ] = useState('');
+  const [note, setNote] = useState('');
+  const list = Object.values(locations).filter((l) => l.active).sort((a, b) => a.code.localeCompare(b.code));
+  const zones = Array.from(new Set(list.map((l) => l.zone))).sort();
+  const legacy = unplaced.filter((i) => i.location);
+  const match = (l: StoreLocation) => { const s = q.trim().toLowerCase(); return !s || `${l.code} ${l.name} ${l.zone} ${by[l.code]?.items.map((i) => `${i.code} ${i.name}`).join(' ')}`.toLowerCase().includes(s); };
+  return (
+    <div data-testid="locations-tab">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <Stat label="Locations" value={list.length} icon={MapPin} color="#257de0" note={`${zones.length} zones`} />
+        <Stat label="Items with a place" value={Object.keys(items).length - unplaced.length} icon={Boxes} color="#00b894" note={`of ${Object.keys(items).length}`} />
+        <Stat label="Without a place" value={unplaced.length} icon={AlertTriangle} tone={unplaced.length ? 'warning' : 'good'} note={unplaced.length ? 'Give them a location' : 'Everything has a home'} testId="loc-unplaced" />
+        <Stat label="Empty locations" value={list.filter((l) => !by[l.code]?.items.length && !by[l.code]?.rolls).length} icon={PackageOpen} color="#6a4ce2" />
+      </div>
+      <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_320px]">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[240px] flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-ink/40" aria-hidden />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a location, or where an item is kept" className={cx(inputCls, 'pl-9')} data-testid="loc-search" /></div>
+          {edit && <Btn variant="brand" onClick={onAdd} testId="loc-add"><Plus className="h-4 w-4" />Add location</Btn>}
+          <Btn onClick={() => onPrint(list)} disabled={!list.length} testId="loc-print-all"><Printer className="h-4 w-4" />Print all labels</Btn>
+        </div>
+        <div className="rounded-xl bg-white p-3 ring-1 ring-[#e4e2dc]"><Scanner onCode={onCode} label="Scan a location or item" testId="loc-scan" />{msg && <p className="mt-1 text-[12px] text-[#9b2c1f]">{msg}</p>}</div>
+      </div>
+      {edit && legacy.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-[#fff6dc] px-4 py-3 text-[14px] text-[#7a5a00]" data-testid="loc-legacy">
+          {legacy.length} items have a place written by hand ({Array.from(new Set(legacy.map((i) => i.location))).slice(0, 4).join(', ')}…) that is not a location yet.
+          <Btn size="sm" testId="loc-setup" onClick={async () => { const n = await setUpLocations(Object.values(items), locations, user.name); setNote(`${n} locations made from the places already written on items.`); }}>Make them locations</Btn>
+          {note && <span role="status">{note}</span>}
+        </div>
+      )}
+      {zones.map((z) => {
+        const ls = list.filter((l) => l.zone === z && match(l));
+        if (!ls.length) return null;
+        return (
+          <Section key={z} title={`${z} · ${ls.length}`} className="mt-5" icon={<MapPin className="h-4 w-4 text-[#257de0]" />}>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {ls.map((l) => {
+                const st = by[l.code];
+                return (
+                  <button key={l.code} type="button" onClick={() => onLoc(l.code)} data-testid={`loc-${l.code}`}
+                    className="rounded-xl border border-[#e4e2dc] bg-white p-3 text-left transition-shadow hover:shadow-md">
+                    <div className="flex items-start justify-between gap-2">
+                      <div><div className="text-[15px] font-semibold text-ink">{l.name}</div><div className="text-[12px] text-ink/55">{l.code} · {LOCATION_KIND[l.kind]}</div></div>
+                      <QrCode className="h-5 w-5 text-ink/40" aria-hidden />
+                    </div>
+                    <div className="mt-2 text-[13px] text-ink/75">{st.items.length ? `${st.items.length} item${st.items.length > 1 ? 's' : ''}` : 'Empty'}{st.rolls ? ` · ${st.rolls} rolls` : ''}{st.value ? ` · ${inr(st.value)}` : ''}</div>
+                    {st.low > 0 && <div className="mt-1 text-[12px] text-[#7a5a00]">{st.low} running low</div>}
+                    <div className="mt-1 truncate text-[12px] text-ink/50">{st.items.slice(0, 3).map((i) => i.name.replace(/^Buttons, /, '').split(',')[0]).join(' · ')}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </Section>
+        );
+      })}
+      {unplaced.length > 0 && (
+        <Section title={`No place set · ${unplaced.length}`} className="mt-5" aside="Open an item and press Move">
+          <ul className="flex flex-wrap gap-2 text-[13px]" data-testid="loc-unplaced-list">{unplaced.slice(0, 40).map((i) => <li key={i.code} className="rounded-full bg-[#f3f1ec] px-2.5 py-1">{i.code} · {i.name}</li>)}</ul>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+function LocationSheet({ code, edit, onClose, onItem, onPrint }: { code: string; edit: boolean; onClose: () => void; onItem: (c: string) => void; onPrint: (l: StoreLocation) => void }) {
+  const user = useAuth((s) => s.user)!;
+  const { locations, rolls } = useFactory();
+  const l = locations[code];
+  const { by } = useLocationStats();
+  const [editing, setEditing] = useState<StoreLocation | null>(null);
+  const [putting, setPutting] = useState(false);
+  const zones = Array.from(new Set(Object.values(locations).map((x) => x.zone))).sort();
+  const st = by[code] ?? { items: [], value: 0, low: 0, rolls: 0 };
+  const here = Object.values(rolls).flatMap((rs) => Object.values(rs)).filter((r) => r.location === code && r.remaining > 0.05);
+  return (
+    <Sheet open onClose={onClose} title={l.name} wide testId="loc-sheet">
+      <div className="grid gap-6 md:grid-cols-[1fr_auto]">
+        <div>
+          <div className="text-[14px] text-ink/70">{l.zone} · {LOCATION_KIND[l.kind]} · <b className="text-ink">{l.code}</b>{l.note ? ` · ${l.note}` : ''}</div>
+          <div className="mt-4 grid grid-cols-3 gap-3">
+            {[['Items', String(st.items.length)], ['Rolls', String(st.rolls)], ['Value at cost', inr(st.value)]].map(([k, v]) => <div key={k} className="rounded-lg bg-[#f6f5f2] p-3"><div className="text-[12px] text-ink/55">{k}</div><div className="text-[18px] font-semibold tabular-nums">{v}</div></div>)}
+          </div>
+        </div>
+        <div className="text-center">
+          <Qr text={qrText.location(l.code)} size={150} testId="loc-qr" />
+          <Btn size="sm" className="mt-2" onClick={() => onPrint(l)} testId="loc-print"><Printer className="h-3.5 w-3.5" />Print label</Btn>
+        </div>
+      </div>
+      <Section title={`Kept here · ${st.items.length}`} className="mt-5" aside={edit ? <Btn size="sm" onClick={() => setPutting((v) => !v)} testId="loc-put"><ArrowRightLeft className="h-3.5 w-3.5" />Put an item here</Btn> : undefined}>
+        {putting && <div className="mb-3"><ItemPicker onPick={async (i) => { await moveItem(i, l.code, user.name, { from: placeName(i, locations), to: l.name }, undefined, Object.keys(rolls[i.code] ?? {})); setPutting(false); }} /></div>}
+        <table className="w-full text-[13px]" data-testid="loc-items">
+          <tbody>{st.items.sort((a, b) => a.code.localeCompare(b.code)).map((i) => { const s = STATUS(i); return (
+            <tr key={i.code} className="cursor-pointer border-b border-[#f1efea] hover:bg-[#faf9f7]" onClick={() => onItem(i.code)}>
+              <td className="py-1.5 tabular-nums">{i.code}</td><td>{i.name}{i.spot ? <span className="text-ink/50"> · {i.spot}</span> : null}</td>
+              <td className="text-right tabular-nums">{fmtQty(freeQty(i))} {i.unit} free</td>
+              <td className="pl-3 text-right"><span className={cx('rounded-full px-2 text-[11px] leading-[20px]', s.c)}>{s.t}</span></td>
+            </tr>
+          ); })}</tbody>
+        </table>
+        {!st.items.length && <p className="text-[13px] text-ink/55">Nothing is kept here yet.</p>}
+        {here.length > 0 && <p className="mt-2 text-[12px] text-ink/60">Rolls here: {here.map((r) => `${r.rollNo} (${r.code}, ${fmtQty(r.remaining)} m${r.shade ? `, shade ${r.shade}` : ''})`).join(' · ')}</p>}
+      </Section>
+      {edit && !editing && <div className="mt-4"><Btn size="sm" onClick={() => setEditing({ ...l })} testId="loc-edit">Edit location</Btn></div>}
+      {editing && (
+        <div className="mt-4 grid gap-3 rounded-xl border border-rule p-4 md:grid-cols-2">
+          <Field label="Name"><input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputCls} /></Field>
+          <Field label="Zone"><input list="loc-zones" value={editing.zone} onChange={(e) => setEditing({ ...editing, zone: e.target.value })} className={inputCls} /><datalist id="loc-zones">{zones.map((z) => <option key={z} value={z} />)}</datalist></Field>
+          <Field label="Kind"><select value={editing.kind} onChange={(e) => setEditing({ ...editing, kind: e.target.value as StoreLocation['kind'] })} className={inputCls}>{Object.entries(LOCATION_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+          <Field label="Note"><input value={editing.note ?? ''} onChange={(e) => setEditing({ ...editing, note: e.target.value })} className={inputCls} /></Field>
+          <div className="flex gap-2 md:col-span-2">
+            <Btn variant="solid" disabled={!editing.name.trim() || !editing.zone.trim()} onClick={async () => { await saveLocation({ ...editing, name: editing.name.trim(), zone: editing.zone.trim(), note: editing.note?.trim() || undefined }); setEditing(null); }}>Save</Btn>
+            <Btn onClick={() => setEditing(null)}>Cancel</Btn>
+            {!st.items.length && !here.length && <Btn variant="text" className="ml-auto" onClick={async () => { await saveLocation({ ...l, active: false }); onClose(); }}>Stop using this location</Btn>}
+          </div>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+function AddLocationSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (code: string) => void }) {
+  const user = useAuth((s) => s.user)!;
+  const locations = useFactory((s) => s.locations);
+  const zones = Array.from(new Set(Object.values(locations).map((x) => x.zone))).sort();
+  const [f, setF] = useState({ name: '', zone: zones[0] ?? 'Fabric store', kind: 'rack' as StoreLocation['kind'], code: '', note: '' });
+  const auto = locationCode(f.name || 'X', new Set(Object.keys(locations)));
+  const code = (f.code.trim() || auto).toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  const finalCode = code.startsWith('L-') ? code : `L-${code}`;
+  const taken = !!locations[finalCode];
+  return (
+    <Sheet open onClose={onClose} title="Add a location" testId="loc-add-sheet">
+      <div className="grid gap-3">
+        <Field label="Name" hint="As written on the rack, e.g. Rack F7 or Box T9"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} className={inputCls} data-testid="loc-name" /></Field>
+        <Field label="Zone"><input list="loc-zones-add" value={f.zone} onChange={(e) => setF({ ...f, zone: e.target.value })} className={inputCls} data-testid="loc-zone" /><datalist id="loc-zones-add">{zones.map((z) => <option key={z} value={z} />)}</datalist></Field>
+        <Field label="Kind"><select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as StoreLocation['kind'] })} className={inputCls} data-testid="loc-kind">{Object.entries(LOCATION_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+        <Field label="Code" hint={`Leave empty for ${auto}`}><input value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder={auto} className={inputCls} data-testid="loc-code" /></Field>
+        <Field label="Note (optional)"><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} className={inputCls} /></Field>
+        {taken && <p className="text-[13px] text-[#9b2c1f]" role="alert">{finalCode} is already used.</p>}
+        <div><Btn variant="solid" disabled={!f.name.trim() || !f.zone.trim() || taken} testId="loc-save" onClick={async () => {
+          await saveLocation({ code: finalCode, name: f.name.trim(), zone: f.zone.trim(), kind: f.kind, ...(f.note.trim() ? { note: f.note.trim() } : {}), active: true, createdAt: new Date().toISOString(), createdBy: user.name });
+          onAdded(finalCode);
+        }}>Add {finalCode}</Btn></div>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Location labels: big QR to stick on the rack, shelf or box. */
+function LocationLabels({ locs }: { locs: StoreLocation[] }) {
+  return (
+    <div className="grid grid-cols-2 gap-[5mm] font-sans text-black">
+      {locs.map((l) => (
+        <div key={l.code} className="flex h-[62mm] items-center gap-[5mm] border-2 border-black p-[4mm]" style={{ breakInside: 'avoid' }}>
+          <Qr text={qrText.location(l.code)} size={190} />
+          <div className="min-w-0 leading-tight">
+            <div className="text-[9pt] uppercase tracking-[0.15em] text-[#555]">{l.zone}</div>
+            <div className="mt-1 text-[20pt] font-semibold">{l.name}</div>
+            <div className="mt-1 text-[14pt] tracking-[0.06em]">{l.code}</div>
+            <div className="mt-2 text-[7pt] tracking-[0.2em] text-[#555]">EUDAEMON · EOS · SCAN TO SEE WHAT IS HERE</div>
           </div>
         </div>
       ))}

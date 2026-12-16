@@ -110,6 +110,12 @@
         "$id": {
           ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'stores') && !data.exists()"
         }
+      },
+      "locations": {
+        ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+        "$id": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'stores')"
+        }
       }
     },
     "workers": {

@@ -9,6 +9,7 @@ import type { Customer, FabricStock, Order, TrimStock } from '../types';
 import { db, type Unsub } from './db';
 import { newOrderPatch } from './flow';
 import type { StepModel } from './ml/steps';
+import type { StoreLocation } from './model';
 import type { ChatDoc, LateCode, LateReason, Scenario, PayRules, PayWeek, CostRates, Grn, PurchaseOrder, Roll, StockCount, Supplier, Fitting, WorkCalendar, FloorRequest, Machine, Routing, Thread, ThreadMsg, Assignment, CustomerUpdate, Job, JobEvent, Line, PickLine, SamTable, StaffUser, StockItem, StockMove, Worker } from './model';
 
 type OrderRow = Order & { updates?: Record<string, CustomerUpdate> };
@@ -54,13 +55,14 @@ export interface FactoryState {
   grns: Record<string, Grn>;
   rolls: Record<string, Record<string, Roll>>;
   counts: Record<string, StockCount>;
+  locations: Record<string, StoreLocation>;
   /** My read marks: thread id -> last seen. */
   reads: Record<string, string>;
 }
 
 const empty: FactoryState = {
   loaded: false, jobs: {}, events: {}, orders: {}, customers: {}, items: {}, moves: {}, picks: {}, workers: {}, users: {}, lines: {}, sam: null, assign: {},
-  machines: {}, requests: {}, threads: {}, threadMsgs: {}, routing: null, calendar: null, rates: null, payRules: null, payWeeks: {}, scenarios: {}, lateReasons: {}, lateCodes: null, mlModels: {}, mlHistory: {}, chats: {}, fittings: {}, suppliers: {}, pos: {}, grns: {}, rolls: {}, counts: {}, reads: {},
+  machines: {}, requests: {}, threads: {}, threadMsgs: {}, routing: null, calendar: null, rates: null, payRules: null, payWeeks: {}, scenarios: {}, lateReasons: {}, lateCodes: null, mlModels: {}, mlHistory: {}, chats: {}, fittings: {}, suppliers: {}, pos: {}, grns: {}, rolls: {}, counts: {}, locations: {}, reads: {},
 };
 
 export const useFactory = create<FactoryState>(() => ({ ...empty }));
@@ -68,7 +70,7 @@ export const useFactory = create<FactoryState>(() => ({ ...empty }));
 const PATHS: [keyof FactoryState, string][] = [
   ['jobs', 'jobs'], ['events', 'jobEvents'], ['orders', 'orders'], ['customers', 'customers'], ['items', 'stock/items'],
   ['moves', 'stock/moves'], ['picks', 'picks'], ['workers', 'workers'], ['users', 'users'], ['lines', 'planning/lines'],
-  ['sam', 'planning/sam'], ['assign', 'planning/assign'], ['fittings', 'fittings'], ['suppliers', 'stock/suppliers'], ['pos', 'stock/pos'], ['grns', 'stock/grns'], ['rolls', 'stock/rolls'], ['counts', 'stock/counts'], ['machines', 'machines'], ['requests', 'requests'],
+  ['sam', 'planning/sam'], ['assign', 'planning/assign'], ['fittings', 'fittings'], ['suppliers', 'stock/suppliers'], ['pos', 'stock/pos'], ['grns', 'stock/grns'], ['rolls', 'stock/rolls'], ['counts', 'stock/counts'], ['locations', 'stock/locations'], ['machines', 'machines'], ['requests', 'requests'],
   ['threads', 'threads'], ['threadMsgs', 'threadMsgs'], ['routing', 'settings/routing'], ['calendar', 'settings/calendar'], ['rates', 'settings/costing'], ['payRules', 'settings/pay'], ['payWeeks', 'pay/weeks'], ['scenarios', 'planning/scenarios'], ['lateReasons', 'lateReasons'], ['lateCodes', 'settings/lateCodes'], ['mlModels', 'ml/models'], ['mlHistory', 'ml/history/steps'], ['chats', 'chats'],
 ];
 

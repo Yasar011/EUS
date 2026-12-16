@@ -2,7 +2,7 @@
 // purchase orders with inspection and fabric rolls, weighted-average cost,
 // reorder suggestions, stock counts, returns, ABC classes and stock ageing.
 // Pure functions returning database writes.
-import type { Grn, GrnLine, PoLine, PurchaseOrder, Roll, StockItem, StockMove, Supplier } from './model';
+import type { Grn, GrnLine, PoLine, PurchaseOrder, Roll, StockItem, StoreLocation, StockMove, Supplier } from './model';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const pad = (n: number) => String(n).padStart(4, '0');
@@ -151,3 +151,43 @@ export function ageing(items: StockItem[], moves: StockMove[], now: Date) {
   });
   return { days, bands };
 }
+
+// ── Store locations ─────────────────────────────────────────────
+
+/** A short code from a place name: "Rack F1" -> L-F1, "Button cabinet" -> L-BC. */
+export function locationCode(name: string, taken: Set<string> = new Set()): string {
+  const words = name.trim().toUpperCase().split(/\s+/).filter(Boolean);
+  const tag = words.find((w) => /\d/.test(w)) ?? words.map((w) => w[0]).join('');
+  const base = `L-${tag.replace(/[^A-Z0-9-]/g, '') || 'X'}`;
+  let code = base;
+  for (let n = 2; taken.has(code); n++) code = `${base}-${n}`;
+  return code;
+}
+
+const KIND_WORDS: [RegExp, StoreLocation['kind']][] = [[/rack/i, 'rack'], [/shelf/i, 'shelf'], [/box/i, 'box'], [/cabinet|almirah/i, 'cabinet'], [/bin/i, 'bin'], [/table/i, 'table']];
+export const kindFromName = (name: string): StoreLocation['kind'] => KIND_WORDS.find(([r]) => r.test(name))?.[1] ?? 'shelf';
+
+/** Locations for the free-text places already written on items, and each item's new code. */
+export function locationsFromItems(items: StockItem[], existing: Record<string, StoreLocation>, by: string, at: string): { locations: StoreLocation[]; itemCodes: Record<string, string> } {
+  const taken = new Set(Object.keys(existing));
+  const byName = new Map(Object.values(existing).map((l) => [l.name.toLowerCase(), l.code]));
+  const locations: StoreLocation[] = [];
+  const itemCodes: Record<string, string> = {};
+  items.forEach((i) => {
+    const place = i.location?.trim();
+    if (!place || existing[place]) return;
+    let code = byName.get(place.toLowerCase());
+    if (!code) {
+      code = locationCode(place, taken);
+      taken.add(code);
+      byName.set(place.toLowerCase(), code);
+      locations.push({ code, name: place, zone: i.kind === 'fabric' ? 'Fabric store' : /button/i.test(place) ? 'Buttons' : 'Trims store', kind: kindFromName(place), active: true, createdAt: at, createdBy: by });
+    }
+    itemCodes[i.code] = code;
+  });
+  return { locations, itemCodes };
+}
+
+/** "Rack F1", or the old free text if the place is not a known location. */
+export const placeName = (i: { location?: string; spot?: string } | undefined, locations: Record<string, StoreLocation>) =>
+  !i?.location ? '' : `${locations[i.location]?.name ?? i.location}${i.spot ? `, ${i.spot}` : ''}`;

@@ -60,3 +60,25 @@ describe('stores', () => {
     expect(a.bands['Over 180 days']).toBeGreaterThan(0);
   });
 });
+
+describe('store locations', () => {
+  it('gives places short codes and keeps them unique', async () => {
+    const { locationCode, locationsFromItems, placeName } = await import('./stockops');
+    const { parseQr, qrText } = await import('./model');
+    expect(locationCode('Rack F1')).toBe('L-F1');
+    expect(locationCode('Button cabinet')).toBe('L-BC');
+    expect(locationCode('Rack F1', new Set(['L-F1']))).toBe('L-F1-2');
+    const items = [
+      { code: 'FAB-0001', kind: 'fabric', location: 'Rack F1' }, { code: 'FAB-0002', kind: 'fabric', location: 'Rack F1' },
+      { code: 'TRM-0001', kind: 'trim', location: 'Button cabinet' }, { code: 'TRM-0002', kind: 'trim' },
+    ] as never[];
+    const r = locationsFromItems(items, {}, 'Admin', '2026-12-16');
+    expect(r.locations.map((l) => `${l.code}:${l.name}:${l.zone}:${l.kind}`)).toEqual(['L-F1:Rack F1:Fabric store:rack', 'L-BC:Button cabinet:Buttons:cabinet']);
+    expect(r.itemCodes).toEqual({ 'FAB-0001': 'L-F1', 'FAB-0002': 'L-F1', 'TRM-0001': 'L-BC' });
+    const locs = Object.fromEntries(r.locations.map((l) => [l.code, l]));
+    expect(placeName({ location: 'L-F1', spot: 'top shelf' }, locs)).toBe('Rack F1, top shelf');
+    expect(placeName({ location: 'Old shelf' }, locs)).toBe('Old shelf');
+    expect(parseQr(qrText.location('L-F1'))).toEqual({ kind: 'location', id: 'L-F1' });
+    expect(parseQr('l-bc')).toEqual({ kind: 'location', id: 'L-BC' });
+  });
+});

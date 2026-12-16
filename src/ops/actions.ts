@@ -293,3 +293,22 @@ export async function startChat(jobId: string, orderId: string, snap: import('./
 export async function saveChatSnap(token: string, snap: import('./ml/chat').ChatSnap) { await db().set(`chats/${token}/snap`, JSON.parse(JSON.stringify(snap))); }
 export async function sendChat(token: string, msg: import('./model').ChatMsg) { await db().push(`chats/${token}/msgs`, JSON.parse(JSON.stringify(msg))); }
 export async function markChatHandled(token: string) { await db().set(`chats/${token}/handledAt`, new Date().toISOString()); }
+
+// ── Store locations ─────────────────────────────────────────────
+type Loc = import('./model').StoreLocation;
+export async function saveLocation(l: Loc) { await db().set(`stock/locations/${l.code}`, JSON.parse(JSON.stringify(l))); }
+/** Move an item to another place; the ledger keeps where it was. */
+export async function moveItem(item: StockItem, to: string, by: string, names: { from: string; to: string }, spot?: string, rollIds: string[] = []) {
+  // The item's rolls go with it.
+  const rolls = Object.fromEntries(rollIds.map((id) => [`stock/rolls/${item.code}/${id}/location`, to]));
+  await withMove({ [`stock/items/${item.code}/location`]: to, [`stock/items/${item.code}/spot`]: spot?.trim() || null, ...rolls }, { code: item.code, type: 'move', qty: 0, by, at: new Date().toISOString(), note: `${names.from || 'No place'} → ${names.to}${spot?.trim() ? `, ${spot.trim()}` : ''}` });
+}
+/** Turn the free-text places already on items into locations (for older data). */
+export async function setUpLocations(items: StockItem[], existing: Record<string, Loc>, by: string) {
+  const r = (await import('./stockops')).locationsFromItems(items, existing, by, new Date().toISOString());
+  const p: Record<string, unknown> = {};
+  r.locations.forEach((l) => { p[`stock/locations/${l.code}`] = l; });
+  Object.entries(r.itemCodes).forEach(([code, loc]) => { p[`stock/items/${code}/location`] = loc; });
+  if (Object.keys(p).length) await db().update('', JSON.parse(JSON.stringify(p)));
+  return r.locations.length;
+}
