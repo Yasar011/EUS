@@ -74,3 +74,13 @@ body.staff .staff-only { display: block; }
 @keyframes ops-blink { 0%, 100% { background: #fff6cf; } 50% { background: #ffffff; } }
 .ops-blink { animation: ops-blink 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .ops-blink { animation: none; background: #fff6cf; } }
+
+/* Print the FastReact view: the board only, landscape */
+@media print {
+  body.printing-fr > *:not([data-testid=fr-view]) { display: none !important; }
+  body.printing-fr [data-testid=fr-view] { position: static !important; background: #fff !important; }
+  body.printing-fr [data-testid=fr-tools], body.printing-fr [data-testid=order-panel] { display: none !important; }
+  body.printing-fr [data-testid=board] { overflow: visible !important; }
+  body.printing-fr * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+body.printing-fr { }

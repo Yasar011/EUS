@@ -81,7 +81,7 @@ After the studio takes an order, the rest of Eudaemon works on it in the same ap
 | Sales | My dashboard, studio, messages | Takes orders; sees their sales, where their customers' garments are, and fabrics running out |
 | Merchandising | Orders, dashboard | Tracks every order and its critical path, sends WhatsApp/SMS updates (logged), moves promised dates, marks handed over |
 | Planning | Planning board, orders, production | Loads orders onto sewing lines (drag, or **Plan waiting**), edits capacity and standard minutes |
-| Inventory (stores) | Inventory, orders | Adds fabric and trims (cost and selling price, place, supplier), prints QR labels, hands material to orders, counts stock |
+| Inventory (stores) | Inventory, orders | The full store. **Dashboard:** stock value, ABC classes, stock age, reorder suggestions, what is due in. **Stock:** free, set aside, on order, average cost, value, fabric rolls by shade. **Purchase orders:** to suppliers, made from the reorder suggestions, sent on WhatsApp, printed. **Incoming goods:** goods received notes against an order, each fabric roll with length, shade, width and 4-point score; failed rolls rejected; average cost updated; roll labels printed. **Issue and returns** (with who took it). **Stock count** with corrections. **Suppliers**, and the **ledger** of every movement (CSV export) |
 | Maintenance | Maintenance, messages | **Adds machines** (name, department, place, make, serial, service interval) and **prints their QR stickers**; sees every machine running or stopped, fixes breakdowns reported from the floor, logs services, takes machines off the floor, tracks time lost. A sample sticker sheet is in `screenshots/machine-stickers.pdf` |
 | Pattern, Cutting, Sewing, Finishing, Quality check | Their department | Each worker scans their **badge** and gets their own dashboard: pieces and hours today, efficiency this week, the job they are on. Scan the job card to **start**, scan again to **end**. Big buttons: **machine problem** (or scan the machine's QR), **need a needle**, **thread or supplies**, **apply for leave**, **complaint**. They see the answer on the same screen. QC passes or sends back with a reason |
 
@@ -91,7 +91,14 @@ After the studio takes an order, the rest of Eudaemon works on it in the same ap
 - The garment goes back there with an **alteration ticket** (A5, with the job QR). The tailor sees the list of changes on their screen, and it goes through finishing and QC again. QC passing clears it.
 - The **Fittings board** shows today's fittings, what's coming up (tomorrow, week or month) with the style photo, anything not recorded, and the share of fittings that needed alterations. Sales has today's fittings on their dashboard.
 
-**FastReact view.** **Open FastReact view** on Planning shows the planning board alone, full screen, with the pre-production plan one tab away. Esc closes it.
+**FastReact view.** **Open FastReact view** on Planning shows the planning board alone, full screen, with the pre-production plan one tab away. Esc closes it. It has FastReact's **menu bar** (File, Edit, View, Plan, Help) and **icon toolbar**:
+- close and print;
+- undo and redo (Ctrl+Z, Ctrl+Y);
+- zoom out and in (− and +), back and forward a week, today, and go to a date;
+- find (Ctrl+F);
+- the traffic light (material view), status colours, colour by garment or customer;
+- a load graph per line, and the order panel;
+- lock the plan, and plan the waiting orders.
 
 **Messages and tasks.** A **Messages** button at the top right of every screen opens a side panel, with unread and urgent items first and a reply box. The full Messages screen has the rest. People write to a team or a person, as the rules allow (for example, merchandising can write to the founder and mark it **urgent**: it shows in red at the top of the founder's dashboard until it is read). The founder, admin, merchandising and planning can also give **tasks** with a due date; the receiver marks them done. **Floor requests** go to the team the routing rules name: machine problems to maintenance, needles and supplies to inventory, leave and complaints to the admin. The admin can change this under **People and rules**, which also shows who can message whom and what each role can open.
 

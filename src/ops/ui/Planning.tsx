@@ -11,7 +11,8 @@
 // - the working calendar (shift 9:30 to 6:30 with lunch, weekly off, holidays),
 //   line profiles and standard minutes.
 import {
-  CalendarDays, Clock, GripVertical, LocateFixed, Maximize2, Plus, Search, Sparkles, Trash2, X,
+  BarChart3, Binoculars, CalendarDays, ChevronsLeft, ChevronsRight, Clock, GripVertical, LocateFixed, Lock, LockOpen, Maximize2, PanelBottom, Palette, Plus,
+  Printer, Redo2, Save, Search, Sparkles, Trash2, Undo2, Users, X, Zap, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -118,14 +119,14 @@ function FastReactView({ editable, onClose }: { editable: boolean; onClose: () =
         <button type="button" onClick={onClose} className="ml-auto grid h-7 w-9 place-items-center rounded hover:bg-[#d93a3a]" aria-label="Close FastReact view" data-testid="fr-close"><X className="h-4 w-4" /></button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-2">
-        {tab === 'board' ? <Board editable={editable} boardOnly /> : <CriticalBoard />}
+        {tab === 'board' ? <Board editable={editable} boardOnly onClose={onClose} /> : <CriticalBoard />}
       </div>
     </div>,
     document.body,
   );
 }
 
-function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean }) {
+function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; boardOnly?: boolean; onClose?: () => void }) {
   const { jobs, lines, sam, assign, picks, calendar } = useFactory();
   const go = useNav((s) => s.go);
   const cal = calendar ?? DEFAULT_CALENDAR;
@@ -138,6 +139,36 @@ function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean
   const [sel, setSel] = useState<string | null>(null);
   const [find, setFind] = useState('');
   const scroller = useRef<HTMLDivElement>(null);
+  const findRef = useRef<HTMLInputElement>(null);
+  // FastReact-style tools: lock the plan, undo and redo, load graph, order panel.
+  const [locked, setLocked] = useState(false);
+  const editable = canEdit && !locked;
+  const [undo, setUndo] = useState<Record<string, Assignment>[]>([]);
+  const [redo, setRedo] = useState<Record<string, Assignment>[]>([]);
+  const [showGraph, setShowGraph] = useState(false);
+  const [showPanel, setShowPanel] = useState(true);
+  const [menuBar, setMenuBar] = useState<string | null>(null);
+  const [goDate, setGoDate] = useState('');
+  const [note, setNote] = useState('');
+  const tools = useRef<Record<string, () => void>>({});
+  useEffect(() => {
+    if (!boardOnly) return;
+    // FastReact keys: Ctrl+Z undo, Ctrl+Y redo, Ctrl+F find, Ctrl+P print, + and - zoom.
+    const k = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement)?.tagName === 'INPUT';
+      const c = e.ctrlKey || e.metaKey;
+      const run = (name: string) => { e.preventDefault(); tools.current[name]?.(); };
+      if (c && e.key.toLowerCase() === 'z') run(e.shiftKey ? 'redo' : 'undo');
+      else if (c && e.key.toLowerCase() === 'y') run('redo');
+      else if (c && e.key.toLowerCase() === 'f') run('find');
+      else if (c && e.key.toLowerCase() === 'p') run('print');
+      else if (!typing && (e.key === '+' || e.key === '=')) run('zoomIn');
+      else if (!typing && e.key === '-') run('zoomOut');
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [boardOnly]);
+  useEffect(() => { if (!note) return; const t = window.setTimeout(() => setNote(''), 2500); return () => window.clearTimeout(t); }, [note]);
   useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(null);
@@ -152,6 +183,12 @@ function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean
   const plan = useMemo(() => (sam ? buildPlan(jobList, lineList, sam, assign, today, horizon, cal) : null), [jobList, lineList, sam, assign, today, horizon, cal]);
   const DAY_W = ZOOM[zoom];
   const OFF = Math.round(DAY_W * 0.5);
+  /** Every change to the plan goes through here, so it can be undone. */
+  const commit = (next: Record<string, Assignment>) => {
+    setUndo((u) => [...u.slice(-29), assign]);
+    setRedo([]);
+    return saveAssign(JSON.parse(JSON.stringify(next)));
+  };
 
   // Every calendar day; days off are hatched and half width, as on FastReact's board.
   const cols = useMemo(() => {
@@ -173,6 +210,34 @@ function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean
   };
 
   if (!sam || !plan) return <p className="text-[14px] text-ink/60">Planning settings are missing. The admin can add lines under Calendar and lines.</p>;
+
+  const ZKEYS = Object.keys(ZOOM) as (keyof typeof ZOOM)[];
+  tools.current = {
+    undo: () => { if (!undo.length || !canEdit) return; const prev = undo[undo.length - 1]; setUndo((u) => u.slice(0, -1)); setRedo((r) => [...r, assign]); void saveAssign(JSON.parse(JSON.stringify(prev))); setNote('Undone'); },
+    redo: () => { if (!redo.length || !canEdit) return; const next = redo[redo.length - 1]; setRedo((r) => r.slice(0, -1)); setUndo((u) => [...u, assign]); void saveAssign(JSON.parse(JSON.stringify(next))); setNote('Redone'); },
+    zoomIn: () => setZoom((z) => ZKEYS[Math.min(ZKEYS.length - 1, ZKEYS.indexOf(z) + 1)]),
+    zoomOut: () => setZoom((z) => ZKEYS[Math.max(0, ZKEYS.indexOf(z) - 1)]),
+    find: () => findRef.current?.focus(),
+    print: () => {
+      document.body.classList.add('printing-fr');
+      window.setTimeout(() => { window.print(); document.body.classList.remove('printing-fr'); }, 100);
+    },
+    today: () => scroller.current?.scrollTo({ left: 0, behavior: 'smooth' }),
+  };
+  function runTool(act: string) {
+    if (act === 'close') onClose?.();
+    else if (['material', 'status', 'garment', 'customer'].includes(act)) setColourBy(act as ColourBy);
+    else if (act === 'graph') setShowGraph((g) => !g);
+    else if (act === 'panel') setShowPanel((v) => !v);
+    else if (act === 'lock') { setLocked((l) => !l); setNote(locked ? 'Plan unlocked' : 'Plan locked: nothing can be moved'); }
+    else if (act === 'autoplan') { if (editable && plan!.unplanned.length) { void commit(autoPlan(jobList, lineList, sam!, assign, today, cal)); setNote('Waiting orders planned'); } }
+    else tools.current[act]?.();
+  }
+  const goTo = (iso: string) => {
+    const c = cols.find((x) => ymd(x.date) === iso);
+    if (c) scroller.current?.scrollTo({ left: Math.max(0, c.x - 40), behavior: 'smooth' });
+    else setNote('That date is not on the board. Show more working days.');
+  };
 
   const late = plan.bars.filter((b) => b.state === 'late').length;
   const learningN = plan.bars.filter((b) => b.learning).length;
@@ -216,12 +281,12 @@ function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean
     if (strip && editable) {
       const chips = Array.from(strip.querySelectorAll<HTMLElement>('[data-chip]')).filter((c) => c.dataset.chip !== jobId);
       const index = chips.filter((c) => { const r = c.getBoundingClientRect(); return r.top + r.height / 2 < clientY - r.height || (Math.abs(r.top + r.height / 2 - clientY) <= r.height && r.left + r.width / 2 < clientX); }).length;
-      void saveAssign(moveJob(assign, jobId, strip.dataset.seqline!, index, openIds));
+      void commit(moveJob(assign, jobId, strip.dataset.seqline!, index, openIds));
       return;
     }
     if (hit?.closest('[data-holding]') && editable) {
       const next = { ...assign }; delete next[jobId];
-      void saveAssign(JSON.parse(JSON.stringify(next)));
+      void commit(JSON.parse(JSON.stringify(next)));
       return;
     }
     const el = hit?.closest<HTMLElement>('[data-line]');
@@ -230,7 +295,7 @@ function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean
     const rect = el.getBoundingClientRect();
     const px = clientX - rect.left;
     const index = plan!.bars.filter((b) => b.line === line && b.jobId !== jobId && (xOf(b.start) + xOf(b.end)) / 2 < px).length;
-    void saveAssign(moveJob(assign, jobId, line, index, openIds));
+    void commit(moveJob(assign, jobId, line, index, openIds));
   }
 
   const startDrag = (jobId: string) => (e: React.PointerEvent) => {
@@ -317,7 +382,80 @@ function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-[#e4e2dc]" data-anim="card">
+      {boardOnly && (
+        <div className="mb-2 select-none rounded-md border border-[#b9c3d1] bg-[#f4f6f9] text-[12px] text-[#1b2a3d]" data-testid="fr-tools">
+          {/* Menu bar */}
+          <div className="relative flex border-b border-[#cfd6e0] px-1">
+            {([
+              ['File', [['Print plan', 'print', 'Ctrl+P'], ['Close', 'close', 'Esc']]],
+              ['Edit', [['Undo', 'undo', 'Ctrl+Z'], ['Redo', 'redo', 'Ctrl+Y'], ['Find order', 'find', 'Ctrl+F']]],
+              ['View', [['Zoom in', 'zoomIn', '+'], ['Zoom out', 'zoomOut', '−'], ['Go to today', 'today', ''], ['Material view', 'material', ''], ['Status colours', 'status', ''], ['Colour by garment', 'garment', ''], ['Colour by customer', 'customer', ''], ['Load graph', 'graph', ''], ['Order panel', 'panel', '']]],
+              ['Plan', [['Plan waiting orders', 'autoplan', ''], [locked ? 'Unlock plan' : 'Lock plan', 'lock', '']]],
+              ['Help', [['Tap a strip to select; double-tap to open', 'none', ''], ['Drag to move; right-click or hold for more', 'none', '']]],
+            ] as [string, [string, string, string][]][]).map(([name, items]) => (
+              <div key={name} className="relative">
+                <button type="button" onClick={() => setMenuBar((m) => (m === name ? null : name))} data-testid={`fr-menu-${name}`}
+                  className={cx('h-7 px-3', menuBar === name ? 'bg-[#cfe0f7]' : 'hover:bg-[#e3ebf6]')}>{name}</button>
+                {menuBar === name && (
+                  <div className="absolute left-0 top-7 z-40 min-w-[230px] border border-[#9fb0c6] bg-white py-1 shadow-lg" role="menu">
+                    {items.map(([label, act, key]) => (
+                      <button key={label} type="button" role="menuitem" data-testid={`fr-item-${act}`} disabled={act === 'none'}
+                        onClick={() => { setMenuBar(null); runTool(act); }}
+                        className="flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left hover:bg-[#cfe0f7] disabled:text-[#1b2a3d]/60 disabled:hover:bg-transparent">
+                        <span>{label}</span><span className="text-[11px] text-[#1b2a3d]/50">{key}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+            {note && <span className="ml-auto self-center pr-2 text-[#1d6b2e]" role="status" data-testid="fr-note">{note}</span>}
+          </div>
+          {/* Icon toolbar, as on FastReact's board */}
+          <div className="flex flex-wrap items-center gap-0.5 px-1 py-1">
+            <Tool t="Close" onClick={() => onClose?.()} testId="fr-t-close"><X className="h-4 w-4 text-[#c62828]" strokeWidth={3} /></Tool>
+            <Sep />
+            <Tool t="Print plan (Ctrl+P)" onClick={() => runTool('print')} testId="fr-t-print"><Printer className="h-4 w-4" /></Tool>
+            <Tool t="Saved automatically" onClick={() => setNote('Every change is saved as you make it')} testId="fr-t-save"><Save className="h-4 w-4" /></Tool>
+            <Sep />
+            <Tool t="Undo (Ctrl+Z)" onClick={() => runTool('undo')} disabled={!undo.length || !canEdit} testId="fr-t-undo"><Undo2 className="h-4 w-4" /></Tool>
+            <Tool t="Redo (Ctrl+Y)" onClick={() => runTool('redo')} disabled={!redo.length || !canEdit} testId="fr-t-redo"><Redo2 className="h-4 w-4" /></Tool>
+            <Sep />
+            <Tool t="Zoom out (−)" onClick={() => runTool('zoomOut')} disabled={zoom === 'weeks'} testId="fr-t-zoomout"><ZoomOut className="h-4 w-4" /></Tool>
+            <Tool t="Zoom in (+)" onClick={() => runTool('zoomIn')} disabled={zoom === 'hours'} testId="fr-t-zoomin"><ZoomIn className="h-4 w-4" /></Tool>
+            <Tool t="Back a week" onClick={() => scroller.current?.scrollBy({ left: -DAY_W * 6, behavior: 'smooth' })}><ChevronsLeft className="h-4 w-4 text-[#1d4f9e]" /></Tool>
+            <Tool t="Forward a week" onClick={() => scroller.current?.scrollBy({ left: DAY_W * 6, behavior: 'smooth' })}><ChevronsRight className="h-4 w-4 text-[#1d4f9e]" /></Tool>
+            <Tool t="Go to today" onClick={() => runTool('today')}><LocateFixed className="h-4 w-4" /></Tool>
+            <label className="ml-0.5 flex h-7 items-center gap-1 rounded border border-transparent px-1 hover:border-[#9fb0c6] hover:bg-white" title="Go to date">
+              <CalendarDays className="h-4 w-4" />
+              <input type="date" value={goDate} onChange={(e) => { setGoDate(e.target.value); if (e.target.value) goTo(e.target.value); }} className="w-[118px] bg-transparent text-[12px] outline-none" aria-label="Go to date" data-testid="fr-goto" />
+            </label>
+            <Sep />
+            <form className="flex h-7 items-center rounded border border-[#9fb0c6] bg-white" onSubmit={(e) => { e.preventDefault(); search(); }}>
+              <Binoculars className="ml-1.5 h-4 w-4" />
+              <input ref={findRef} value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find (Ctrl+F)" className="h-full w-32 bg-transparent px-1.5 text-[12px] outline-none" aria-label="Find an order" data-testid="plan-find" />
+            </form>
+            <Sep />
+            <Tool t="Material view (traffic light)" onClick={() => runTool('material')} on={colourBy === 'material'} testId="fr-t-material">
+              <span className="flex flex-col gap-[1px] rounded-sm bg-[#333] px-[3px] py-[2px]">{['#e02424', '#f5d000', '#22a722'].map((c) => <span key={c} className="h-[4px] w-[4px] rounded-full" style={{ background: c }} />)}</span>
+            </Tool>
+            <Tool t="Status colours" onClick={() => runTool('status')} on={colourBy === 'status'} testId="fr-t-status"><span className="h-3.5 w-4 border border-black/40" style={{ background: 'linear-gradient(90deg,#9b9b9b 50%,#8fc1f0 50%)' }} /></Tool>
+            <Tool t="Colour by garment" onClick={() => runTool('garment')} on={colourBy === 'garment'} testId="fr-t-garment"><Palette className="h-4 w-4" /></Tool>
+            <Tool t="Colour by customer" onClick={() => runTool('customer')} on={colourBy === 'customer'} testId="fr-t-customer"><Users className="h-4 w-4" /></Tool>
+            <Sep />
+            <Tool t="Load graph" onClick={() => runTool('graph')} on={showGraph} testId="fr-t-graph"><BarChart3 className="h-4 w-4 text-[#2e7d32]" /></Tool>
+            <Tool t="Order panel" onClick={() => runTool('panel')} on={showPanel} testId="fr-t-panel"><PanelBottom className="h-4 w-4" /></Tool>
+            <Sep />
+            <Tool t={locked ? 'Unlock plan' : 'Lock plan (stop changes)'} onClick={() => runTool('lock')} on={locked} disabled={!canEdit} testId="fr-t-lock">{locked ? <Lock className="h-4 w-4 text-[#c62828]" /> : <LockOpen className="h-4 w-4" />}</Tool>
+            <Tool t={`Plan ${plan.unplanned.length} waiting orders`} onClick={() => runTool('autoplan')} disabled={!editable || !plan.unplanned.length} testId="fr-t-autoplan"><Zap className="h-4 w-4 text-[#e0a100]" /></Tool>
+            <span className="ml-2 text-[11px] text-[#1b2a3d]/60">{{ weeks: 'Weeks', days: 'Days', hours: 'Hours' }[zoom]} · {horizon} working days{locked ? ' · plan locked' : ''}</span>
+            <select value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} className="ml-1 h-7 rounded border border-[#9fb0c6] bg-white text-[12px]" aria-label="Days shown">
+              {[10, 15, 25, 40].map((n) => <option key={n} value={n}>{n} days</option>)}
+            </select>
+          </div>
+        </div>
+      )}
+      {!boardOnly && <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-[#e4e2dc]" data-anim="card">
         <div className="flex rounded-lg bg-[#f3f1ec] p-0.5" aria-label="Zoom">
           {(Object.keys(ZOOM) as (keyof typeof ZOOM)[]).map((z) => (
             <button key={z} type="button" onClick={() => setZoom(z)} aria-pressed={zoom === z} data-testid={`zoom-${z}`}
@@ -343,8 +481,8 @@ function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find order or customer" className="h-full w-44 bg-transparent px-2 text-[13px] outline-none" aria-label="Find an order" data-testid="plan-find" />
         </form>
         <div className="ml-auto" />
-        {editable && <Btn variant="brand" disabled={!plan.unplanned.length} onClick={() => saveAssign(autoPlan(jobList, lineList, sam, assign, today, cal))} testId="auto-plan"><Sparkles className="h-4 w-4" />Plan {plan.unplanned.length || ''} waiting</Btn>}
-      </div>
+        {editable && <Btn variant="brand" disabled={!plan.unplanned.length} onClick={() => commit(autoPlan(jobList, lineList, sam, assign, today, cal))} testId="auto-plan"><Sparkles className="h-4 w-4" />Plan {plan.unplanned.length || ''} waiting</Btn>}
+      </div>}
 
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-ink/70" aria-label="Key">
         {colourBy === 'status' && (<>
@@ -391,6 +529,11 @@ function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean
               <span className="font-semibold text-ink">Sewing · subtotal</span>
               <span className="font-semibold text-[#1d4f9e]">{peopleTotal}</span>
             </div>
+            {showGraph && sewing.map((l) => (
+              <div key={`g${l.id}`} className="flex h-[64px] flex-col justify-center border-b border-[#e2e0da] bg-[#f7faf7] px-2.5">
+                <div className="font-semibold text-[#2e7d32]">Load graph</div><div className="text-ink/60">{l.name.split(' ·')[0]} · 100% line</div>
+              </div>
+            ))}
           </div>
 
           {/* The board */}
@@ -468,6 +611,21 @@ function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean
                 );
               })}
 
+              {showGraph && sewing.map((l) => (
+                <div key={`gr${l.id}`} className="relative h-[64px] border-b border-[#e2e0da] bg-[#f7faf7]" data-testid={`fr-graph-${l.id}`}>
+                  <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[#c80000]/60" style={{ top: 64 - 48 }} aria-hidden />
+                  {cols.map((c) => {
+                    const d = workIdx.indexOf(c);
+                    const pct = d >= 0 ? Math.round(((plan.load[l.id][d] ?? 0) / (plan.capacity[l.id] || 1)) * 100) : 0;
+                    const h = Math.min(60, (pct / 100) * 48);
+                    return (
+                      <div key={ymd(c.date)} className="absolute bottom-0 flex justify-center" style={{ left: c.x, width: c.w, height: 64, background: !c.work ? HATCH : undefined }} title={c.work ? `${pct}% loaded` : c.name}>
+                        {c.work && pct > 0 && <span className="absolute bottom-0 w-[60%]" style={{ height: h, background: pct > 100 ? '#e02424' : '#43a047' }} />}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
               {/* Subtotal */}
               <div className="relative h-[36px] border-b border-[#cfcdc6]" style={{ background: '#fffbe0' }}>
                 {cols.map((c) => {
@@ -488,7 +646,7 @@ function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean
       </div>
 
       {/* Order information panel, as at the foot of FastReact's board */}
-      <div className="mt-3 rounded-xl border border-[#cfcdc6] bg-white p-3 text-[13px]" data-testid="order-panel">
+      {showPanel && <div className="mt-3 rounded-xl border border-[#cfcdc6] bg-white p-3 text-[13px]" data-testid="order-panel">
         {selJob ? (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <div><div className="text-[11px] text-ink/50">Order</div><div className="font-semibold">{selJob.orderId} <span className="font-normal text-ink/60">{label(selJob)}</span></div></div>
@@ -505,7 +663,7 @@ function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean
             </div>
           </div>
         ) : <span className="text-ink/50">Tap a strip to see the order here.</span>}
-      </div>
+      </div>}
 
       {!boardOnly && <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Section title={`Order book · ${plan.unplanned.length} not yet planned`} aside={editable ? 'Drag onto a line, or Plan waiting' : undefined}>
@@ -554,18 +712,18 @@ function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean
             const set = (patch: Partial<Assignment> | null) => {
               const next = { ...assign };
               if (patch === null) delete next[id]; else next[id] = { ...(a ?? { line: sewing[0].id, seq: 999 }), ...patch };
-              void saveAssign(JSON.parse(JSON.stringify(next)));
+              void commit(JSON.parse(JSON.stringify(next)));
             };
             return [
               item('Order details', () => setSel(id), 'menu-select'),
               item('Open the order', () => go('orders', jobs[id].orderId), 'menu-open'),
               ...(editable ? [
-                ...sewing.filter((l) => l.id !== a?.line).map((l) => item(`Move to ${l.name.split(' ·')[0]}`, () => void saveAssign(moveJob(assign, id, l.id, 999, openIds)), `menu-move-${l.id}`)),
+                ...sewing.filter((l) => l.id !== a?.line).map((l) => item(`Move to ${l.name.split(' ·')[0]}`, () => void commit(moveJob(assign, id, l.id, 999, openIds)), `menu-move-${l.id}`)),
                 ...(a ? [
-                  item('Move to the front of its line', () => void saveAssign(moveJob(assign, id, a.line, 0, openIds)), 'menu-front'),
+                  item('Move to the front of its line', () => void commit(moveJob(assign, id, a.line, 0, openIds)), 'menu-front'),
                   item(a.startup === true ? '✓ Start-up curve on' : 'Start-up curve on', () => set({ startup: true }), 'menu-startup-on'),
                   item(a.startup === false ? '✓ Start-up curve off' : 'Start-up curve off', () => set({ startup: false }), 'menu-startup-off'),
-                  item(a.startup === undefined ? '✓ Start-up curve automatic' : 'Start-up curve automatic', () => { const next = { ...assign, [id]: { line: a.line, seq: a.seq } }; void saveAssign(next); }, 'menu-startup-auto'),
+                  item(a.startup === undefined ? '✓ Start-up curve automatic' : 'Start-up curve automatic', () => { const next = { ...assign, [id]: { line: a.line, seq: a.seq } }; void commit(next); }, 'menu-startup-auto'),
                   item('Back to the holding line', () => set(null), 'menu-unplan'),
                 ] : []),
               ] : []),
@@ -577,6 +735,16 @@ function Board({ editable, boardOnly }: { editable: boolean; boardOnly?: boolean
     </>
   );
 }
+
+function Tool({ t, onClick, children, disabled, on, testId }: { t: string; onClick: () => void; children: React.ReactNode; disabled?: boolean; on?: boolean; testId?: string }) {
+  return (
+    <button type="button" title={t} aria-label={t} aria-pressed={on} onClick={onClick} disabled={disabled} data-testid={testId}
+      className={cx('grid h-7 min-w-[28px] place-items-center rounded border px-1 disabled:opacity-35', on ? 'border-[#7a9cc6] bg-[#cfe0f7]' : 'border-transparent hover:border-[#9fb0c6] hover:bg-white')}>
+      {children}
+    </button>
+  );
+}
+const Sep = () => <span className="mx-1 h-5 w-px bg-[#c3ccd8]" aria-hidden />;
 
 function Key({ c, t, ring }: { c: string; t: string; ring?: string }) {
   return <span className="inline-flex items-center gap-1.5"><span className="h-3 w-5 border border-black/30" style={{ background: c, boxShadow: ring ? `inset 0 0 0 2px ${ring}` : undefined }} />{t}</span>;

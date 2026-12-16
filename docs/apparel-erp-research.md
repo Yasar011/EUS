@@ -45,6 +45,7 @@ Not readable: the older FastReact user manual. The copy on Scribd is a printout 
 | Shop-floor scanning (MES) | Badge, job card and machine QR; start and end per worker; machine problems, needles, leave, complaints |
 | KPIs | Line efficiency, DHU, right first time, on-time delivery on the founder's dashboard |
 | Fittings and alterations | Trial, final and after-sale fittings; record approved or changes area by area (take in 2 cm at the waist); garment goes back to the chosen department with an alteration ticket; the tailor sees the list until QC passes it |
+| Professional stores (WMS) | Purchase orders, goods received notes with 4-point roll inspection, rolls by shade (dye lot) and width, weighted-average cost, reorder to max level less on-order, stock count, returns, ABC and ageing, ledger with CSV |
 | Inventory, BOM, costing basics | Stock with cost and selling price, pick list per order from the tech pack's BOM, QR labels |
 
 ## Three apparel ERP systems, studied

@@ -7,7 +7,7 @@ import { buttonsNeeded } from '../logic/stock';
 import { totalPrice } from '../logic/pricing';
 import type { Customer, GarmentTypeId, Order, Selection } from '../types';
 import { codeFor, newOrderPatch, statusFor } from './flow';
-import { DEFAULT_CALENDAR, DEFAULT_ROUTING, DEPTS, jobIdFor, type Assignment, type Fitting, type FloorRequest, type Machine, type Thread, type ThreadMsg, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type StaffUser, type StockItem, type StockMove, type Worker } from './model';
+import { DEFAULT_CALENDAR, DEFAULT_ROUTING, DEPTS, jobIdFor, type Assignment, type Fitting, type Roll, type Supplier, type PurchaseOrder, type Grn, type FloorRequest, type Machine, type Thread, type ThreadMsg, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type StaffUser, type StockItem, type StockMove, type Worker } from './model';
 
 export const DEFAULT_LINES: Line[] = [
   { id: 'pattern-1', name: 'Pattern table', dept: 'pattern', people: 1, minutesPerDay: 510, efficiency: 90 },
@@ -71,6 +71,15 @@ const BUTTON_COST: Record<string, [number, number]> = {
   'btn-mop': [35, 90], 'btn-smoked': [45, 120], 'btn-horn': [70, 180], 'btn-corozo': [40, 110], 'btn-metal': [60, 160],
 };
 
+export const DEFAULT_SUPPLIERS: Supplier[] = [
+  { id: 'S-001', name: 'Arvind Mills', phone: '7926820000', email: 'orders@arvind.example', leadDays: 10, supplies: 'Shirting, twill, denim', active: true },
+  { id: 'S-002', name: 'Raymond Fabrics', phone: '2240349999', email: 'trade@raymond.example', leadDays: 14, supplies: 'Wool suiting, flannel', active: true },
+  { id: 'S-003', name: 'Linen House, Kolkata', phone: '3322100000', leadDays: 12, supplies: 'Pure linen', active: true },
+  { id: 'S-004', name: 'Button & Trim Co., Mumbai', phone: '2266660000', leadDays: 5, supplies: 'Buttons, buckles', active: true },
+  { id: 'S-005', name: 'Coats India', phone: '8040000000', leadDays: 4, supplies: 'Thread', active: true },
+  { id: 'S-006', name: 'Trimco, Bengaluru', phone: '8022220000', leadDays: 6, supplies: 'Interlining, lining, zips, labels, packaging', active: true },
+];
+
 export const DEFAULT_MACHINES: Machine[] = [
   { id: 'M-001', name: 'Plotter and pattern table', dept: 'pattern', status: 'ok', location: 'Pattern room' },
   { id: 'M-002', name: 'Straight knife cutter', dept: 'cutting', status: 'ok', location: 'Cutting table' },
@@ -108,6 +117,11 @@ export function startingStock(by: string, at: string): StockItem[] {
     });
   });
   TRIMS.forEach((x) => items.push({ ...x, code: codeFor('trim', ++t), reserved: 0, createdAt: at, createdBy: by }));
+  // Every trim comes from a supplier too.
+  items.forEach((i) => {
+    if (i.supplier) return;
+    i.supplier = i.category === 'Buttons' ? 'Button & Trim Co., Mumbai' : i.category === 'Thread' ? 'Coats India' : 'Trimco, Bengaluru';
+  });
   return items;
 }
 
@@ -127,6 +141,21 @@ export function firstRunData(by: string): Record<string, unknown> {
     'settings/calendar': { ...DEFAULT_CALENDAR, holidays: { '2026-12-25': 'Christmas', '2027-01-01': 'New Year', '2027-01-26': 'Republic Day' } },
   };
   stock.forEach((s) => { patch[`stock/items/${s.code}`] = s; });
+  DEFAULT_SUPPLIERS.forEach((sup) => { patch[`stock/suppliers/${sup.id}`] = sup; });
+  patch['counters/supplier'] = DEFAULT_SUPPLIERS.length;
+  // Fabric in rolls of up to 25 m, with their shade (dye lot), as stores keep them.
+  let roll = 0;
+  stock.filter((s) => s.kind === 'fabric' && s.qty > 0).forEach((s, k) => {
+    let left = s.qty;
+    let n = 0;
+    while (left > 0.05) {
+      const len = Math.min(25, Math.round(left * 10) / 10);
+      const id = `R-${String(++roll).padStart(4, '0')}`;
+      patch[`stock/rolls/${s.code}/${id}`] = { id, code: s.code, rollNo: `${s.code.slice(4)}-${++n}`, length: len, remaining: len, shade: ['A', 'B', 'A', 'C'][(k + n) % 4], width: s.category === 'Shirting' ? 147 : 150, points: (k * 7 + n * 3) % 22, grnId: 'Opening', receivedAt: new Date().toISOString(), ...(s.location ? { location: s.location } : {}) } satisfies Roll;
+      left = Math.round((left - len) * 100) / 100;
+    }
+  });
+  patch['counters/roll'] = roll;
   // One key per machine: the rules allow the admin to create each machine, not to replace the list.
   DEFAULT_MACHINES.forEach((m, i) => {
     patch[`machines/${m.id}`] = { ...m, serviceDays: m.dept === 'sewing' ? 30 : 60, lastService: new Date(Date.now() - (5 + i * 5) * 86400000).toISOString() };
@@ -352,6 +381,21 @@ export function localSeed(now = new Date()): Record<string, unknown> {
   fit(jobIds[3], 'fit1', { type: 'trial', at: when(0, 16, 30), note: 'Bring the shoes he will wear' });
   fit(jobIds[2], 'fit2', { type: 'final', at: when(1, 12) });
   fit(jobIds[0], 'fit3', { type: 'final', at: when(-12, 11), status: 'done', result: 'approved', doneBy: 'Manik', doneAt: when(-12, 11, 40) });
+
+  // Stores: an order sent to Raymond for the wool that ran out, a draft for buttons, and a receipt from Arvind.
+  const items0 = (tree.stock as { items: Record<string, StockItem> }).items;
+  const byName = (re: RegExp) => Object.values(items0).find((i) => re.test(i.name))!;
+  const flannel = byName(/Wool Flannel, Charcoal Grey/), tropical = byName(/Tropical Wool, Frost Grey/), corozo = byName(/navy corozo/i), poplin = byName(/Cotton Poplin, Strong White/), zip = byName(/fly zip/i);
+  const po1: PurchaseOrder = { id: 'PO-0001', supplierId: 'S-002', supplierName: 'Raymond Fabrics', status: 'sent', by: 'Inventory', at: when(-3, 11), sentAt: when(-3, 11, 30), expected: when(4, 10).slice(0, 10),
+    lines: [{ code: flannel.code, name: flannel.name, unit: 'm', qty: 30, unitCost: 1880, received: 0 }, { code: tropical.code, name: tropical.name, unit: 'm', qty: 25, unitCost: 1640, received: 0 }] };
+  const po2: PurchaseOrder = { id: 'PO-0002', supplierId: 'S-004', supplierName: 'Button & Trim Co., Mumbai', status: 'draft', by: 'Inventory', at: when(0, 10),
+    lines: [{ code: corozo.code, name: corozo.name, unit: 'pcs', qty: 200, unitCost: 40, received: 0 }, { code: zip.code, name: zip.name, unit: 'pcs', qty: 30, unitCost: 45, received: 0 }] };
+  const po3: PurchaseOrder = { id: 'PO-0003', supplierId: 'S-001', supplierName: 'Arvind Mills', status: 'received', by: 'Inventory', at: when(-14, 10), sentAt: when(-14, 11), expected: when(-6, 10).slice(0, 10),
+    lines: [{ code: poplin.code, name: poplin.name, unit: 'm', qty: 22, unitCost: 420, received: 22 }] };
+  const grn1: Grn = { id: 'GRN-0001', poId: 'PO-0003', supplierId: 'S-001', supplierName: 'Arvind Mills', invoice: 'AM/24-25/8812', by: 'Inventory', at: when(-6, 15), total: 22 * 420,
+    lines: [{ code: poplin.code, name: poplin.name, unit: 'm', qty: 22, rejected: 0, unitCost: 420, inspection: 'passed', rolls: [{ rollNo: 'AM-881', length: 22, shade: 'A', width: 147, points: 12, pass: true }] }] };
+  put({ 'stock/pos/PO-0001': po1, 'stock/pos/PO-0002': po2, 'stock/pos/PO-0003': po3, 'stock/grns/GRN-0001': grn1, 'counters/po': 3, 'counters/grn': 1 });
+  put({ [`stock/moves/m2-grn1`]: { code: poplin.code, type: 'receive', qty: 22, ref: 'GRN-0001', by: 'Inventory', at: grn1.at, note: 'Arvind Mills · invoice AM/24-25/8812' } satisfies StockMove });
 
   put({ 'planning/assign': assign, 'counters/orders': { [`${String(now.getFullYear()).slice(2)}${String(now.getMonth() + 1).padStart(2, '0')}`]: n } });
   return tree;

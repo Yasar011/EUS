@@ -80,6 +80,36 @@
         "$m": {
           ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && !data.exists()"
         }
+      },
+      "suppliers": {
+        ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+        "$id": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'stores')"
+        }
+      },
+      "pos": {
+        ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+        "$id": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'stores')"
+        }
+      },
+      "grns": {
+        ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+        "$id": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'stores') && !data.exists()"
+        }
+      },
+      "rolls": {
+        ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+        "$code": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true"
+        }
+      },
+      "counts": {
+        ".read": "auth != null && root.child('users/' + auth.uid + '/active').val() === true",
+        "$id": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'stores') && !data.exists()"
+        }
       }
     },
     "workers": {

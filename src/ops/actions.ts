@@ -1,6 +1,9 @@
 // Every write the factory screens make. Each one is a single multi-path
 // update, so a dropped connection never leaves half a change behind.
 import { db } from './db';
+import type { Grn, PoLine, PurchaseOrder, StockItem as SItem, Supplier } from './model';
+import { countPatch, docId, grnPatch, returnPatch } from './stockops';
+
 import type { FloorRequest, Machine, Role, Routing, Thread, ThreadMsg } from './model';
 import { codeFor, failJob, fittingResult, issuePatch, receivePatch, scanJob } from './flow';
 import type { Assignment, CustomerUpdate, Dept, Job, JobEvent, Line, PickLine, SamTable, StockItem, StockMove, Worker } from './model';
@@ -183,4 +186,55 @@ export async function recordFitting(job: import('./model').Job, fitting: import(
 
 export async function setFittingStatus(f: import('./model').Fitting, status: 'no-show' | 'cancelled' | 'booked', at?: string) {
   await db().update(`fittings/${f.jobId}/${f.id}`, { status, ...(at ? { at } : {}) });
+}
+
+// ── Stores: suppliers, purchase orders, goods receipts, counts, returns ──
+
+
+export async function addSupplier(s: Omit<Supplier, 'id' | 'active'>): Promise<Supplier> {
+  const n = (await db().transaction<number>('counters/supplier', (c) => (c ?? 0) + 1)) ?? 1;
+  const sup: Supplier = { ...s, id: `S-${String(n).padStart(3, '0')}`, active: true };
+  await db().set(`stock/suppliers/${sup.id}`, clean(sup));
+  return sup;
+}
+
+export async function createPo(input: { supplier: Supplier; lines: PoLine[]; expected?: string; note?: string; send?: boolean }, by: string): Promise<PurchaseOrder> {
+  const n = (await db().transaction<number>('counters/po', (c) => (c ?? 0) + 1)) ?? 1;
+  const at = new Date().toISOString();
+  const po: PurchaseOrder = {
+    id: docId('PO', n), supplierId: input.supplier.id, supplierName: input.supplier.name, status: input.send ? 'sent' : 'draft',
+    lines: input.lines, by, at, ...(input.expected ? { expected: input.expected } : {}), ...(input.note ? { note: input.note } : {}), ...(input.send ? { sentAt: at } : {}),
+  };
+  await db().set(`stock/pos/${po.id}`, clean(po));
+  return po;
+}
+
+export async function setPoStatus(po: PurchaseOrder, status: PurchaseOrder['status']) {
+  await db().update(`stock/pos/${po.id}`, { status, ...(status === 'sent' ? { sentAt: new Date().toISOString() } : {}) });
+}
+
+export async function postGrn(items: Record<string, SItem>, input: Omit<Grn, 'id' | 'total' | 'at'>, po: PurchaseOrder | undefined): Promise<Grn> {
+  const n = (await db().transaction<number>('counters/grn', (c) => (c ?? 0) + 1)) ?? 1;
+  const rolls = input.lines.reduce((s, l) => s + (l.rolls?.length ?? 0), 0);
+  const rollEnd = (await db().transaction<number>('counters/roll', (c) => (c ?? 0) + rolls)) ?? rolls;
+  const grn = { ...input, id: docId('GRN', n), at: new Date().toISOString() };
+  const r = grnPatch(items, grn, po, rollEnd - rolls, () => db().newKey());
+  await db().update('', clean(r.patch));
+  return { ...grn, total: r.total };
+}
+
+export async function postCount(items: Record<string, SItem>, counted: Record<string, number>, scope: string, by: string, note?: string) {
+  const n = (await db().transaction<number>('counters/count', (c) => (c ?? 0) + 1)) ?? 1;
+  const id = docId('CNT', n);
+  const at = new Date().toISOString();
+  const r = countPatch(items, counted, id, by, at, () => db().newKey());
+  await db().update('', clean({ ...r.patch, [`stock/counts/${id}`]: { id, at, by, scope, lines: r.lines, ...(note ? { note } : {}) } }));
+  return r.lines;
+}
+
+export async function returnStock(item: SItem, qty: number, by: string, reason: string, jobId?: string) {
+  const r = returnPatch(item, qty, by, new Date().toISOString(), reason, jobId);
+  if ('error' in r) return r.error;
+  await withMove(r.patch, r.move);
+  return null;
 }

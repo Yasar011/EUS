@@ -93,7 +93,9 @@ export interface StockItem {
   /** Set aside for orders and not yet taken. */
   reserved: number;
   reorderAt: number;
-  costPrice: number; // per unit, ₹
+  /** Order up to this level when reordering. */
+  maxLevel?: number;
+  costPrice: number; // per unit, ₹ (weighted average of what was received)
   sellPrice: number; // per unit, ₹
   supplier?: string;
   location?: string; // rack / box
@@ -105,7 +107,7 @@ export interface StockItem {
   createdBy: string;
 }
 
-export type MoveType = 'receive' | 'issue' | 'adjust' | 'reserve' | 'unreserve';
+export type MoveType = 'receive' | 'issue' | 'adjust' | 'reserve' | 'unreserve' | 'return' | 'reject';
 
 /** /stock/moves/{pushId}: every change in stock, with who did it. */
 export interface StockMove {
@@ -115,6 +117,9 @@ export interface StockMove {
   orderId?: string;
   jobId?: string;
   takenBy?: string; // worker who took it from stores
+  /** GRN, PO or count this movement belongs to. */
+  ref?: string;
+  reason?: string;
   by: string; // signed-in account
   at: string;
   note?: string;
@@ -342,3 +347,43 @@ export const ALTER_AREAS: Record<GarmentTypeId, string[]> = {
   trouser: ['Waist', 'Seat', 'Rise', 'Thigh', 'Knee', 'Hem width', 'Length', 'Waistband'],
   jacket: ['Chest', 'Waist', 'Shoulder', 'Sleeve length', 'Jacket length', 'Collar / lapel', 'Back balance', 'Button stance'],
 };
+
+// ── Stores: suppliers, purchase orders, goods receipts, rolls, counts ──
+
+/** /stock/suppliers/{id} */
+export interface Supplier { id: string; name: string; phone?: string; email?: string; gst?: string; leadDays: number; supplies?: string; active: boolean }
+
+export interface PoLine { code: string; name: string; unit: Unit; qty: number; unitCost: number; received: number }
+/** /stock/pos/{id}: an order to a supplier. */
+export interface PurchaseOrder {
+  id: string; // PO-0001
+  supplierId: string;
+  supplierName: string;
+  status: 'draft' | 'sent' | 'part' | 'received' | 'cancelled';
+  lines: PoLine[];
+  expected?: string; // yyyy-mm-dd
+  note?: string;
+  by: string;
+  at: string;
+  sentAt?: string;
+}
+
+/** One fabric roll as received: length, shade (dye lot) and 4-point inspection. */
+export interface RollIn { rollNo: string; length: number; shade?: string; width?: number; points?: number; pass?: boolean }
+
+export interface GrnLine {
+  code: string; name: string; unit: Unit;
+  qty: number; // received
+  rejected: number; // failed inspection, sent back
+  unitCost: number;
+  inspection: 'passed' | 'failed' | 'not-checked';
+  rolls?: RollIn[];
+}
+/** /stock/grns/{id}: goods received note. */
+export interface Grn { id: string; poId?: string; supplierId?: string; supplierName: string; invoice?: string; lines: GrnLine[]; by: string; at: string; total: number }
+
+/** /stock/rolls/{code}/{id}: a fabric roll in the store. */
+export interface Roll { id: string; code: string; rollNo: string; length: number; remaining: number; shade?: string; width?: number; points?: number; grnId: string; receivedAt: string; location?: string }
+
+/** /stock/counts/{id}: a stock count and its corrections. */
+export interface StockCount { id: string; at: string; by: string; scope: string; lines: { code: string; name: string; system: number; counted: number; variance: number }[]; note?: string }
