@@ -106,6 +106,13 @@ After the studio takes an order, the rest of Eudaemon works on it in the same ap
 - **Approve this week** (from the Monday after): the week is saved and locked; nobody can change it, and the database rules refuse a second write. If scans for that week change later, the screen shows the difference to pay the next week.
 - On the floor, each worker sees **Earned this week** on their own screen when they scan their badge.
 
+**Models (machine learning).** Admin, founder and planning have a **Models** screen (details and scores in `ml/README.md`):
+- **Step time** learns from every scan how long each department really takes against standard minutes, by garment and by worker. **Train now on this computer** trains it on the CPU of the computer that presses the button, tests several versions on orders held back, keeps the best, and shares it with every device.
+- **Late risk:** each open order's chance of missing its promise (400 simulated runs of the plan), shown on the plan board's order panel and hover card.
+- **Worker pace:** faster or slower than average for the same work, to balance lines.
+- **Line bad-day risk:** the chance each sewing line finishes more than 5 points under target tomorrow, from a model trained on public factory data.
+- **Customer chat:** the merchandiser starts a link for an order and sends it on WhatsApp. The customer sees the order's progress and asks in English or Hinglish; the chat model works out the question and the reply comes from the order's own data. Anything that needs a person (rush, changes, cancelling, complaints, unclear questions) is flagged at the top of Orders; the merchandiser replies from the order with a drafted answer. There is also a helper to draft replies to messages pasted from WhatsApp.
+
 **FastReact view.** **Open FastReact view** on Planning shows the planning board alone, full screen, with the pre-production plan one tab away. Esc closes it. It has FastReact's **menu bar** (File, Edit, View, Plan, What-if, Reports, Help) and **icon toolbar**:
 - close and print;
 - undo and redo (Ctrl+Z, Ctrl+Y);

@@ -1,11 +1,12 @@
 // The signed-in shell: a dark sidebar with the screens this person may use,
 // unread and urgent counts, and the screen itself on a light grey workspace.
 import {
-  BadgeIndianRupee, Boxes, Calculator, Wrench, CalendarRange, ClipboardList, Factory, LayoutDashboard, LogOut, Menu, MessageSquare, Shirt, Users, X,
+  BadgeIndianRupee, Boxes, Brain, Calculator, Wrench, CalendarRange, ClipboardList, Factory, LayoutDashboard, LogOut, Menu, MessageSquare, Shirt, Users, X,
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { QuickInbox } from './Inbox';
+import { ChatPublisher } from './ChatHelper';
 import { create } from 'zustand';
 import { useAuth } from '../../auth';
 import { DEPTS, ROLE_NAME, type Dept, type Role } from '../model';
@@ -23,23 +24,24 @@ const Inbox = lazy(() => import('./Inbox'));
 const Maintenance = lazy(() => import('./Maintenance'));
 const Costing = lazy(() => import('./Costing'));
 const Pay = lazy(() => import('./Pay'));
+const Models = lazy(() => import('./Models'));
 
-export type Tab = 'overview' | 'inbox' | 'orders' | 'planning' | 'floor' | 'inventory' | 'maintenance' | 'costing' | 'pay' | 'people' | 'studio';
+export type Tab = 'overview' | 'inbox' | 'orders' | 'planning' | 'floor' | 'inventory' | 'maintenance' | 'costing' | 'pay' | 'models' | 'people' | 'studio';
 
 export const TAB_NAME: Record<Tab, string> = {
-  overview: 'Dashboard', inbox: 'Messages', orders: 'Orders', planning: 'Planning', floor: 'Production', inventory: 'Inventory', maintenance: 'Maintenance', costing: 'Costing', pay: 'Pay', people: 'People and rules', studio: 'Studio',
+  overview: 'Dashboard', inbox: 'Messages', orders: 'Orders', planning: 'Planning', floor: 'Production', inventory: 'Inventory', maintenance: 'Maintenance', costing: 'Costing', pay: 'Pay', models: 'Models', people: 'People and rules', studio: 'Studio',
 };
 const TAB_ICON: Record<Tab, typeof Menu> = {
-  overview: LayoutDashboard, inbox: MessageSquare, orders: ClipboardList, planning: CalendarRange, floor: Factory, inventory: Boxes, maintenance: Wrench, costing: Calculator, pay: BadgeIndianRupee, people: Users, studio: Shirt,
+  overview: LayoutDashboard, inbox: MessageSquare, orders: ClipboardList, planning: CalendarRange, floor: Factory, inventory: Boxes, maintenance: Wrench, costing: Calculator, pay: BadgeIndianRupee, models: Brain, people: Users, studio: Shirt,
 };
 
 /** What each role can open. The database rules enforce the same on the server. */
 export const ROLE_TABS: Record<Role, Tab[]> = {
-  admin: ['overview', 'inbox', 'orders', 'planning', 'floor', 'inventory', 'maintenance', 'costing', 'pay', 'people', 'studio'],
-  founder: ['overview', 'inbox', 'orders', 'planning', 'floor', 'inventory', 'maintenance', 'costing', 'pay', 'studio'],
+  admin: ['overview', 'inbox', 'orders', 'planning', 'floor', 'inventory', 'maintenance', 'costing', 'pay', 'models', 'people', 'studio'],
+  founder: ['overview', 'inbox', 'orders', 'planning', 'floor', 'inventory', 'maintenance', 'costing', 'pay', 'models', 'studio'],
   maintenance: ['maintenance', 'inbox'],
   merch: ['overview', 'inbox', 'orders'],
-  planning: ['planning', 'inbox', 'orders', 'floor'],
+  planning: ['planning', 'inbox', 'orders', 'floor', 'models'],
   stores: ['inventory', 'inbox', 'orders'],
   sales: ['overview', 'studio', 'inbox'],
   pattern: ['floor', 'inbox'], cutting: ['floor', 'inbox'], sewing: ['floor', 'inbox'], finishing: ['floor', 'inbox'], qc: ['floor', 'inbox'],
@@ -183,6 +185,7 @@ export function Workspace({ studio }: { studio: React.ReactNode }) {
       <aside className={cx('fixed inset-y-0 right-0 z-50 w-full max-w-[440px] bg-white shadow-[-20px_0_60px_rgba(0,0,0,.12)] transition-transform duration-300', drawer ? 'translate-x-0' : 'translate-x-full')}
         aria-label="Messages" aria-hidden={!drawer} data-testid="msg-drawer" data-open={drawer || undefined}>
         {drawer && <QuickInbox onClose={() => setDrawer(false)} />}
+        {(user.role === 'admin' || user.role === 'merch' || user.role === 'founder') && <ChatPublisher />}
       </aside>
       <main className={cx('w-full px-4 pb-16 pt-6 md:px-8 lg:pr-8 lg:pt-8 transition-[padding] duration-300', narrow ? 'lg:pl-[108px]' : 'lg:pl-[264px]')}>
         <div className="mx-auto max-w-[1320px]">
@@ -197,6 +200,7 @@ export function Workspace({ studio }: { studio: React.ReactNode }) {
               {tab === 'maintenance' && <Maintenance />}
               {tab === 'costing' && <Costing />}
               {tab === 'pay' && <Pay />}
+              {tab === 'models' && <Models />}
               {tab === 'people' && <People />}
             </Suspense>
           )}

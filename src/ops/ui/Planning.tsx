@@ -21,6 +21,7 @@ import { deleteScenario, newScenario, releaseScenario, saveAssign, saveCalendar,
 import { catalogue } from '../../data/catalogue';
 import { needsReason } from '../late';
 import { LateAnalysis, LateCodesEditor, ReasonCell } from './LateReasons';
+import { useForecasts } from './forecast';
 import { fmtMinutes } from '../flow';
 import {
   DEFAULT_CALENDAR, DEPTS, DEPT_COLOUR, DEPT_NAME, garmentLabel, shiftMinutes, type Assignment, type Dept, type Job, type JobEvent, type Line, type PickLine, type SamTable, type Scenario, type WorkCalendar, STAGE_NAME,
@@ -140,6 +141,7 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
   const jobs = applied?.jobs ?? liveJobs;
   const assign = applied?.assign ?? liveAssign;
   const [sheet, setSheet] = useState<null | 'whatif' | 'compare' | 'promise' | 'dpr' | 'release'>(null);
+  const forecasts = useForecasts();
   const persist = (next: Record<string, Assignment>) => (wf ? saveScenario({ ...wf, assign: next }) : saveAssign(next));
   const cal = calendar ?? DEFAULT_CALENDAR;
   const [horizon, setHorizon] = useState(15);
@@ -720,6 +722,7 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
             {selBar && <div><div className="text-[11px] text-ink/50">Sewing</div>{offsetToTime(selBar.start, plan.days, cal).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} → {offsetToTime(selBar.end, plan.days, cal).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</div>}
             {selBar && <div><div className="text-[11px] text-ink/50">Efficiency</div>{selBar.eff}%{selBar.learning ? ' · start-up' : ''}</div>}
             <div><div className="text-[11px] text-ink/50">Promised</div><span className={selBar?.state === 'late' ? 'font-semibold text-[#c80000]' : ''}>{day(selJob.dueDate)}</span></div>
+            {forecasts[selJob.id] && <div data-testid="panel-forecast"><div className="text-[11px] text-ink/50">Model forecast</div>ready {day(forecasts[selJob.id].expected)}{forecasts[selJob.id].risk != null && <span className={cx('ml-1.5 rounded-full px-1.5 text-[11px]', forecasts[selJob.id].risk! >= 0.5 ? 'bg-[#fdeeee] text-[#b3261e]' : forecasts[selJob.id].risk! >= 0.2 ? 'bg-[#fff1c2] text-[#7a5a00]' : 'bg-[#e4f6e7] text-[#0a6b1a]')}>{Math.round(forecasts[selJob.id].risk! * 100)}% late risk</span>}</div>}
             <div><div className="text-[11px] text-ink/50">Material</div><span style={{ color: MAT[material(picks[selJob.id])].c === '#fbb315' ? '#8a6100' : MAT[material(picks[selJob.id])].c }}>{MAT[material(picks[selJob.id])].t}</span></div>
             <div className="ml-auto flex gap-2">
               {!isTestJob(selJob.id) && <Btn size="sm" onClick={() => go('orders', selJob.orderId)} testId="panel-open">Open order</Btn>}
@@ -761,6 +764,7 @@ function Board({ editable: canEdit, boardOnly, onClose }: { editable: boolean; b
           <div className="mt-1 text-ink/80">{fmtMinutes(tipBar.minutes)} standard · {tipBar.eff}%{tipBar.learning ? ' (start-up)' : ''}</div>
           <div className="text-ink/80">{offsetToTime(tipBar.start, plan.days, cal).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} → {offsetToTime(tipBar.end, plan.days, cal).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</div>
           <div className={tipBar.state === 'late' ? 'font-semibold text-[#c80000]' : 'text-ink/80'}>Ready {day(offsetToTime(tipBar.ready, plan.days, cal))} · promised {day(tipJob.dueDate)}</div>
+          {forecasts[tipJob.id]?.risk != null && <div className="text-ink/80">Model: ready {day(forecasts[tipJob.id].expected)} · {Math.round(forecasts[tipJob.id].risk! * 100)}% late risk</div>}
         </div>
       )}
       {menu && jobs[menu.jobId] && (

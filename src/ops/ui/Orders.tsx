@@ -12,6 +12,7 @@ import { DEPTS, DEPT_COLOUR, STAGE_NAME, qrText, type CustomerUpdate, type Job, 
 import { useFactory } from '../live';
 import { criticalPath, type Milestone } from '../schedule';
 import { ReasonCell } from './LateReasons';
+import { ChatPanel, WaitingChats } from './ChatHelper';
 import { StageChip, Btn, PageHead, PrintPortal, Qr, Section, Sheet, StateTag, Stat, cx, day, inputAuto, inr, time, textareaCls } from './kit';
 import { FittingsBoard, FittingsSection } from './Fittings';
 import { OrderCost } from './Costing';
@@ -52,6 +53,7 @@ export default function Orders() {
             ))}
           </div>
         } />
+      <WaitingChats />
       {view === 'fittings' ? <FittingsBoard /> : <>
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
         <Stat label="In the workshop" value={open_.length} />
@@ -181,6 +183,7 @@ function OrderSheet({ orderId, onClose }: { orderId: string | null; onClose: () 
       </Section>
 
       <FittingsSection job={job} />
+      {(user.role === 'admin' || user.role === 'merch' || user.role === 'founder') && <ChatPanel job={job} phone={phone} />}
       {(user.role === 'admin' || user.role === 'founder') && <OrderCost job={job} />}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">

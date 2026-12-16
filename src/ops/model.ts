@@ -475,3 +475,7 @@ export interface LateReason {
   garment: string;
   customer: string;
 }
+
+/** /chats/{token}: a customer's chat about one order. The token is the secret in their link. */
+export interface ChatMsg { from: 'customer' | 'bot' | 'staff'; text: string; at: string; intent?: string; confidence?: number; needsPerson?: boolean; by?: string }
+export interface ChatDoc { jobId: string; orderId: string; createdAt: string; createdBy: string; snap: import('./ml/chat').ChatSnap; msgs?: Record<string, ChatMsg>; handledAt?: string }

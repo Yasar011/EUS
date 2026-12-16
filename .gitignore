@@ -6,3 +6,7 @@ dist
 tsconfig.tsbuildinfo
 dist-emu
 *-debug.log
+
+# Python
+__pycache__/
+*.pyc

@@ -274,3 +274,22 @@ export async function releaseScenario(s: Scn, by: string) {
 export async function saveLateReason(jobId: string, step: string, r: import('./model').LateReason) { await db().set(`lateReasons/${jobId}/${step}`, JSON.parse(JSON.stringify(r))); }
 export async function clearLateReason(jobId: string, step: string) { await db().set(`lateReasons/${jobId}/${step}`, null); }
 export async function saveLateCodes(codes: import('./model').LateCode[]) { await db().set('settings/lateCodes', JSON.parse(JSON.stringify(codes))); }
+
+// ── Models and customer chat ────────────────────────────────────
+export async function saveStepModel(m: import('./ml/steps').StepModel) { await db().set('ml/models/steps', JSON.parse(JSON.stringify(m))); }
+
+/** A long random token: the customer's link is the only way into their chat. */
+export function newChatToken(): string {
+  const b = new Uint8Array(18);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export async function startChat(jobId: string, orderId: string, snap: import('./ml/chat').ChatSnap, by: string): Promise<string> {
+  const token = newChatToken();
+  const doc: import('./model').ChatDoc = { jobId, orderId, createdAt: new Date().toISOString(), createdBy: by, snap };
+  await db().update('', JSON.parse(JSON.stringify({ [`chats/${token}`]: doc, [`chatIndex/${jobId}`]: token })));
+  return token;
+}
+export async function saveChatSnap(token: string, snap: import('./ml/chat').ChatSnap) { await db().set(`chats/${token}/snap`, JSON.parse(JSON.stringify(snap))); }
+export async function sendChat(token: string, msg: import('./model').ChatMsg) { await db().push(`chats/${token}/msgs`, JSON.parse(JSON.stringify(msg))); }
+export async function markChatHandled(token: string) { await db().set(`chats/${token}/handledAt`, new Date().toISOString()); }

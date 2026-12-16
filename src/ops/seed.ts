@@ -25,6 +25,9 @@ export const DEFAULT_SAM: SamTable = {
   jacket: { pattern: 90, cutting: 60, sewing: 1200, finishing: 120, qc: 30 },
 };
 
+/** Demo only: how each worker's pace compares with standard time. */
+const PACE: Record<string, number> = { 'W-001': 0.95, 'W-002': 1.0, 'W-003': 1.12, 'W-004': 0.85, 'W-005': 1.0, 'W-006': 0.95, 'W-007': 1.2, 'W-008': 0.9, 'W-009': 0.9, 'W-010': 1.1, 'W-011': 1.0 };
+
 export const DEFAULT_WORKERS: Worker[] = [
   { id: 'W-001', name: 'Ramesh', dept: 'pattern', active: true },
   { id: 'W-002', name: 'Salim', dept: 'cutting', active: true },
@@ -296,7 +299,8 @@ export function localSeed(now = new Date()): Record<string, unknown> {
       const ws = workersBy(dept);
       const w = ws[Math.floor(rand() * ws.length)];
       const std = (tree.planning as { sam: SamTable }).sam[p.garment][dept];
-      const mins = Math.round(std * (0.75 + rand() * 0.6));
+      // Each demo worker has a lasting pace (as real people do), so the step-time model has something to learn.
+      const mins = Math.round(std * (0.8 + rand() * 0.4) * (PACE[w.id] ?? 1) * (p.garment === 'jacket' ? 1.1 : 1));
       // Spread the finished steps between the order and today, in working hours.
       // Finished orders took about ten days; open ones are still going today.
       const span = Math.max(1, Math.min(now.getTime() - created.getTime() - 4 * 3600000, p.steps >= 5 ? 10 * 86400000 : Infinity));
@@ -357,6 +361,27 @@ export function localSeed(now = new Date()): Record<string, unknown> {
       assign[jobId] = { line, seq: ++seqs[line] };
     }
   });
+
+  // Demo only: scans from earlier, closed orders (as a running factory would
+  // have), so the step-time model has history to learn from. A real Eos keeps
+  // every delivered order's scans, so this fills up by itself.
+  const history: Record<string, unknown> = {};
+  let h = 0;
+  for (let o = 0; o < 48; o++) {
+    const garment = (['shirt', 'shirt', 'trouser', 'jacket'] as const)[o % 4];
+    let day = new Date(now.getTime() - (30 + o * 2) * 86400000);
+    DEPTS.forEach((dept) => {
+      const ws = workersBy(dept);
+      const w = ws[Math.floor(rand() * ws.length)];
+      const std = (tree.planning as { sam: SamTable }).sam[garment][dept];
+      const minutes = Math.round(std * (0.8 + rand() * 0.4) * (PACE[w.id] ?? 1) * (garment === 'jacket' ? 1.1 : 1));
+      day = new Date(day.getTime() + 86400000);
+      if (day.getDay() === 0) day = new Date(day.getTime() + 86400000);
+      const at = new Date(day); at.setHours(10 + Math.floor(rand() * 7), Math.floor(rand() * 60));
+      history[`h${String(h++).padStart(3, '0')}`] = { jobId: `HIST-${String(o + 1).padStart(3, '0')}`, dept, garment, workerId: w.id, minutes, sam: std, rework: false, alteration: false, afternoon: at.getHours() >= 13, at: at.toISOString() };
+    });
+  }
+  put({ 'ml/history/steps': history });
   // A few messages, tasks and floor requests, so the inbox is not empty.
   const ago = (h: number) => new Date(now.getTime() - h * 3600000).toISOString();
   const who = (role: StaffUser['role']) => { const i = DEMO_ACCOUNTS.findIndex((a) => a.role === role); return { uid: `u-demo-${i + 1}`, name: DEMO_ACCOUNTS[i].name, role }; };
